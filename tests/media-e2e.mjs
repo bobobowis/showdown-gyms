@@ -26,7 +26,7 @@ const outFile = path.join(tmp, 'content.json');
 const fixtures = path.join(tmp, 'fixtures');
 fs.mkdirSync(fixtures);
 const fixture = (name, bytes) => { fs.writeFileSync(path.join(fixtures, name), bytes); return path.join(fixtures, name); };
-const TRAINER = fixture('Riku Sprite.png', trainerPng([40, 160, 90]));
+const TRAINER = fixture('Riku Sprite.png', trainerPng([40, 160, 90], 240)); // larger than the renderer's 86x90 box
 const BADGE = fixture('leaf badge.png', badgePng([60, 190, 80]));
 const MUSIC = fixture('Leaf Theme.ogg', oggBytes(4096));
 const TOO_BIG = fixture('huge.png', Buffer.concat([trainerPng(), Buffer.alloc(600 * 1024)]));
@@ -140,7 +140,7 @@ try {
   assert.match(await attr('[data-gym-card="prankster"] .trainer-sprite', 'src'), /custom\/trainers\/riku-sprite\.png$/);
   assert.match(await attr('[data-gym-card="prankster"] .badge-img', 'src'), /custom\/badges\/leaf-badge\.png$/);
   assert.match(await attr('[data-gym-card="avenger"] .trainer-sprite', 'src'), /^data:image\/svg\+xml/, 'upstream sprite with provider none: initials');
-  assert.ok(await page.$eval('[data-gym-card="prankster"] .trainer-sprite', el => el.complete && el.naturalWidth === 80), 'custom sprite loads with provider none');
+  assert.ok(await page.$eval('[data-gym-card="prankster"] .trainer-sprite', el => el.complete && el.naturalWidth === 240), 'custom sprite loads with provider none');
   await shot('media-02-gym-cards');
   step('gym cards: custom sprite and badge load with provider none; upstream sprite shows initials');
 
@@ -177,6 +177,7 @@ try {
   }));
   assert.equal(sprites.avatar, 'mgc-leader');
   assert.match(sprites.right, /custom\/trainers\/riku-sprite\.png/);
+  assert.equal(await page.$eval('.rightbar .trainersprite', el => getComputedStyle(el).backgroundSize), 'contain', 'large custom sprite scaled to fit');
   assert.match(sprites.left, /data:image\/svg\+xml/, 'player: upstream lucas with provider none shows initials');
   await shot('media-05-battle');
   step('battle: renderer shows the custom leader sprite, player initials; custom music requested');
