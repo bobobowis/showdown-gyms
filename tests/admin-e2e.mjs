@@ -112,10 +112,14 @@ try {
   await page.waitForSelector('[data-testid^="region-item-"]');
   const order = () => page.$$eval('[data-testid^="region-item-"]', els => els.map(e => e.dataset.testid.slice('region-item-'.length)));
   const before = await order();
+  await page.click(`[data-testid="region-item-${before[0]}"] [data-open]`);
+  await page.waitForSelector('[data-gym-index="0"] [name="leader"]');
+  await setValue('[data-gym-index="0"] [name="leader"]', 'Unsaved Name');
   await page.click(`[data-testid="region-down-${before[0]}"]`);
   await page.waitForFunction(first => !document.querySelector('[data-testid^="region-item-"]').dataset.testid.endsWith(first), {}, before[0]);
   const after = await order();
   assert.deepEqual(after, [before[1], before[0], ...before.slice(2)]);
+  assert.equal(await page.$eval('[data-gym-index="0"] [name="leader"]', el => el.value), 'Unsaved Name', 'reorder keeps unsaved edits');
   await page.goto(BASE);
   await page.waitForSelector('[data-region-card]');
   assert.deepEqual(await page.$$eval('[data-region-card]', els => els.map(e => e.dataset.regionCard)), after);

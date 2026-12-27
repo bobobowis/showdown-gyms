@@ -8,6 +8,7 @@ let data = { regions: [], starterTeam: '', backdrops: [] };
 let view = { kind: 'region', id: null }; // kind: region | new | starter
 let draft = null; // region being edited, with gyms[].teamText
 let isNew = false;
+let starterDraft = null; // unsaved starter team text
 let result = null; // last save outcome: { ok, error, problems, teamProblems, changed }
 
 async function api(method, url, body) {
@@ -35,13 +36,16 @@ function open(kind, id) {
   isNew = kind === 'new';
   if (kind === 'region') draft = structuredClone(data.regions.find(r => r.id === id) || data.regions[0]);
   if (kind === 'new') draft = blankRegion();
+  if (kind === 'starter') starterDraft = null;
   if (draft && kind !== 'starter') view.id = draft.id;
   render();
 }
 
 // ---------- nav ----------
 function renderNav() {
-  nav.innerHTML = `<b>Regions <span class="muted small">(game order)</span></b>
+  const broken = data.problems?.length
+    ? `<ul class="problems" data-testid="content-problems">${data.problems.map(p => `<li>${h(p)}</li>`).join('')}</ul><span class="small muted">Fix these files by hand; saves are blocked until then.</span>` : '';
+  nav.innerHTML = `${broken}<b>Regions <span class="muted small">(game order)</span></b>
     ${data.regions.map((r, i) => `<div class="item ${view.kind === 'region' && view.id === r.id ? 'on' : ''}" style="--c:${h(r.color)}" data-testid="region-item-${h(r.id)}">
       <button data-open="${h(r.id)}">${h(r.name)}<br><span class="muted small">${h(r.id)} · ${r.gyms.length} gyms · needs ${r.requires.badges} badges</span></button>
       <button class="mini" data-move="${i}" data-dir="-1" title="Move up" ${i === 0 ? 'disabled' : ''} data-testid="region-up-${h(r.id)}">▲</button>
@@ -57,6 +61,7 @@ function renderNav() {
 }
 
 async function moveRegion(i, dir) {
+  collect(); // keep unsaved edits in the open editor
   const ids = data.regions.map(r => r.id);
   [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
   result = await api('POST', '/api/regions/order', { ids });
@@ -179,6 +184,8 @@ function renderRegion() {
 
 /** Reads the form back into draft. */
 function collect() {
+  const starter = editor.querySelector('#starter-form');
+  if (starter) { starterDraft = starter.text.value; return; }
   const form = editor.querySelector('#region-form');
   if (!form) return;
   const v = n => form.querySelector(`:scope > .fields [name="${n}"]`).value; // gym fieldsets reuse names (id)
@@ -232,7 +239,7 @@ function renderStarter() {
   editor.innerHTML = `<form class="panel" id="starter-form">
     <h2 style="margin-top:0">Starter team</h2>
     <p class="muted small">The team a new save starts with (content/starter-team.txt). Existing saves keep their own team.</p>
-    <textarea class="team" name="text" spellcheck="false" data-testid="starter-text">${h(data.starterTeam)}</textarea>
+    <textarea class="team" name="text" spellcheck="false" data-testid="starter-text">${h(starterDraft ?? data.starterTeam)}</textarea>
     <div class="actions"><button type="submit" class="primary" data-testid="save">Save starter team</button>${statusHtml()}</div>
     ${problemsHtml()}
   </form>`;
@@ -241,7 +248,8 @@ function renderStarter() {
     e.preventDefault();
     const text = form.text.value;
     result = await api('PUT', '/api/starter', { text });
-    if (result.ok) { await load(); result.message = 'Starter team saved'; } else data.starterTeam = text;
+    starterDraft = text;
+    if (result.ok) { await load(); starterDraft = null; result.message = 'Starter team saved'; }
     render();
   };
 }
