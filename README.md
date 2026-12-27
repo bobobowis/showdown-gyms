@@ -53,7 +53,7 @@ the browser changed shape.
 - `content/starter-team.txt`: the team a new save starts with.
 
 Regions are shown in `order` (when set), then by `requires.badges`, then id. `npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
-(`[Gen 9] Multiverse Gym` = upstream `Standard NatDex` rules, `src/sim/custom-formats.cjs`). The player's team is
+(`[Gen 9] Multiverse Gym` = upstream `Standard NatDex` rules plus Mega Malamar and Malamarite, which upstream marks as a later generation; `src/sim/custom-formats.cjs`). The player's team is
 capped at each gym's level.
 
 ## Admin (local content editor)

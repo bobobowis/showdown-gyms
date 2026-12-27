@@ -5,7 +5,7 @@ exports.Formats = [
   {
     name: '[Gen 9] Multiverse Gym',
     mod: 'gen9',
-    ruleset: ['Standard NatDex', 'Max Team Size = 6'],
+    ruleset: ['Standard NatDex', 'Max Team Size = 6', '+Malamar-Mega', '+Malamarite'],
     searchShow: false, challengeShow: false, tournamentShow: false,
   },
 ];
