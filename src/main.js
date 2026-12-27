@@ -1,13 +1,11 @@
 // App shell: regions, gyms, teambuilder, battle controls and the save. Everything battle-facing is upstream:
 // the simulator runs in build/worker.js, and the field, sprites, animations and battle text come from the
 // Pokémon Showdown client's Battle renderer (globals Battle, Dex, BattleSound from ps/js/*.js).
-const { Battle, Dex, BattleSound, BattlePokedex, BattleMovedex, BattleItems, BattleAbilities, $ } = globalThis;
+const { Battle, Dex, $ } = globalThis;
+import { applyAssets } from './assets.js';
+import { mountTeamEditor } from './teambuilder/embed.js';
 
 const SAVE_KEY = 'multiverse-gym-save-v1';
-const NATURES = ['Adamant', 'Bashful', 'Bold', 'Brave', 'Calm', 'Careful', 'Docile', 'Gentle', 'Hardy', 'Hasty', 'Impish',
-  'Jolly', 'Lax', 'Lonely', 'Mild', 'Modest', 'Naive', 'Naughty', 'Quiet', 'Quirky', 'Rash', 'Relaxed', 'Sassy', 'Serious', 'Timid'];
-const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
-const STAT_LABEL = { hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
 const TYPE_COLORS = {
   Normal: '#9a9a6c', Fire: '#e5732b', Water: '#4f7fe0', Electric: '#c9a400', Grass: '#5fae3c', Ice: '#4fb3ae',
   Fighting: '#b02a25', Poison: '#913a8f', Ground: '#b8923d', Flying: '#8c76d8', Psychic: '#e24a77', Bug: '#8c9d17',
@@ -25,33 +23,7 @@ const REGIONS = content.regions;
 const ALL_GYMS = REGIONS.flatMap(r => r.gyms.map(g => ({ ...g, region: r })));
 
 // ---------- assets ----------
-// Provider roots follow the upstream layout (sprites/…, audio/…). fx (move animations, backdrops) always comes
-// from the local copy of the upstream client build.
-function applyAssets(a = {}) {
-  const base = new URL('.', location.href).href;
-  const provider = params.get('assets') || a.provider || 'none';
-  const roots = { none: `${base}ps/`, local: new URL(a.localPath || 'assets/', base).href, 'showdown-cdn': 'https://play.pokemonshowdown.com/' };
-  const root = roots[provider] || roots.none;
-  Dex.resourcePrefix = root;
-  Dex.fxPrefix = `${base}ps/fx/`;
-  const audio = provider !== 'none' && a.audio !== false;
-  // Upstream hardcodes https://<Config.routes.client>/ for audio; route it through the provider instead.
-  BattleSound.getSound = function (url) {
-    if (!audio || !window.HTMLAudioElement) return undefined;
-    if (this.soundCache[url]) return this.soundCache[url];
-    const sound = document.createElement('audio');
-    sound.src = root + url;
-    sound.volume = this.effectVolume / 100;
-    const play = sound.play.bind(sound);
-    sound.play = () => play().catch(() => {}); // a missing or blocked file must not surface as a page error
-    this.soundCache[url] = sound;
-    return sound;
-  };
-  // Missing sprites (provider "none", or an incomplete local folder): hide the broken image, keep the battle going.
-  document.addEventListener('error', e => { if (e.target?.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
-  document.documentElement.dataset.assets = provider;
-}
-applyAssets(config.assets);
+applyAssets(config.assets, params);
 
 // ---------- save ----------
 function loadSave() {
@@ -149,84 +121,86 @@ function renderRegion(id) {
 }
 
 // ---------- teambuilder ----------
-const datalist = (id, names) => `<datalist id="${id}">${names.map(n => `<option value="${h(n)}">`).join('')}</datalist>`;
-const names = (table, filter = () => true) => Object.values(table || {}).filter(e => e?.name && !e.isNonstandard?.includes?.('CAP') && filter(e)).map(e => e.name);
-let lists = null;
-function datalists() {
-  lists ||= datalist('dl-species', names(BattlePokedex, s => s.num > 0)) + datalist('dl-moves', names(BattleMovedex, m => !m.isZ && !m.isMax))
-    + datalist('dl-items', names(BattleItems)) + datalist('dl-abilities', names(BattleAbilities, a => a.num > 0));
-  return lists;
-}
-
-function slotForm(set, i) {
-  const ev = set.evs || {};
-  return `<div class="slot" data-slot="${i}">
-    <b>#${i + 1}</b><input list="dl-species" data-f="species" value="${h(set.species)}">
-    <span>Item</span><input list="dl-items" data-f="item" value="${h(set.item)}">
-    <span>Ability</span><input list="dl-abilities" data-f="ability" value="${h(set.ability)}">
-    <span>Nature</span><select data-f="nature">${NATURES.map(n => `<option ${n === (set.nature || 'Serious') ? 'selected' : ''}>${n}</option>`).join('')}</select>
-    <span>Level</span><input type="number" min="1" max="100" data-f="level" value="${set.level || 100}">
-    ${[0, 1, 2, 3].map(m => `<span>Move ${m + 1}</span><input list="dl-moves" data-f="move" data-m="${m}" value="${h(set.moves?.[m] || '')}">`).join('')}
-    <span>EVs</span><div class="evs">${STATS.map(s => `<input type="number" min="0" max="252" step="4" title="${STAT_LABEL[s]}" placeholder="${STAT_LABEL[s]}" data-ev="${s}" value="${ev[s] || 0}">`).join('')}</div>
-  </div>`;
-}
-
-function readSlots(sets) {
-  return [...app.querySelectorAll('.slot')].map(el => {
-    const before = sets[+el.dataset.slot] || {};
-    const set = { ...before };
-    const f = n => el.querySelector(`[data-f="${n}"]`).value.trim();
-    Object.assign(set, { species: f('species'), item: f('item'), ability: f('ability'), nature: f('nature'), level: +f('level') || 100 });
-    set.moves = [...el.querySelectorAll('[data-f="move"]')].map(i => i.value.trim()).filter(Boolean);
-    set.evs = Object.fromEntries(STATS.map(s => [s, +el.querySelector(`[data-ev="${s}"]`).value || 0]));
-    if (!set.name || set.name === set.species || set.species !== before.species) delete set.name;
-    return set;
-  }).filter(s => s.species);
-}
-
+// The editor is Pokémon Showdown's own teambuilder (src/teambuilder/embed.js → public/teambuilder.html). Its text is
+// checked live by the upstream validator in the worker; only a legal team can be saved.
+let editor = null;
 async function renderTeam() {
-  let current = await validateText(save.team);
-  const draw = (msg = '') => {
-    app.innerHTML = `${header('Team')}
-      <section class="panel">
-        <h2 style="margin-top:0">Import / export (Pokémon Showdown format)</h2>
-        <p class="muted small">Paste a team exported from Pokémon Showdown's teambuilder, or edit the slots below. Teams are checked by the upstream validator in format <b>${h(content.format)}</b>.</p>
-        <textarea id="team-text" spellcheck="false" data-testid="team-text">${h(current.exported || save.team)}</textarea>
-        <div class="row">
-          <button class="primary" id="import" data-testid="import">Validate and save</button>
-          <button id="copy">Copy export</button>
-          <button id="starter">Load starter team</button>
-          <span id="msg" class="small">${msg}</span>
-        </div>
-        ${current.problems?.length ? `<ul class="problems" data-testid="problems">${current.problems.map(p => `<li>${h(p)}</li>`).join('')}</ul>` : ''}
-      </section>
-      <section class="panel">
-        <div class="row"><h2 class="grow" style="margin:0">Slots</h2><button id="add" ${current.sets?.length >= 6 ? 'disabled' : ''}>Add Pokémon</button><button class="primary" id="apply">Apply slots</button></div>
-        <div class="slots">${(current.sets || []).map(slotForm).join('')}</div>
-        ${datalists()}
-      </section>`;
-    bindNav();
-    const commit = async (r, okMsg, typed) => {
-      if (r.type === 'error') r = { ok: false, problems: [`Engine error: ${r.message}`] };
-      current = { ...r, exported: r.ok ? r.exported : (typed ?? r.exported), sets: r.sets || current.sets };
-      if (r.ok) { Object.assign(save, { team: r.exported, species: r.species }); store(); }
-      draw(r.ok ? `<span class="ok" data-testid="saved">✔ ${h(okMsg)}: ${r.species.map(h).join(', ')}</span>` : '<span class="problems">Not saved: fix the problems below.</span>');
-    };
-    app.querySelector('#import').onclick = async () => {
-      const typed = app.querySelector('#team-text').value;
-      commit(await validateText(typed), 'Team saved', typed);
-    };
-    app.querySelector('#starter').onclick = async () => commit(await validateText(content.starterTeam), 'Starter team loaded');
-    app.querySelector('#apply').onclick = async () => commit(await ask({ type: 'fromSets', sets: readSlots(current.sets || []) }), 'Slots saved');
-    app.querySelector('#add').onclick = () => { current = { ...current, sets: [...readSlots(current.sets || []), { species: '', moves: [], evs: {} }] }; draw(); };
-    app.querySelector('#copy').onclick = async () => {
-      try { await navigator.clipboard.writeText(app.querySelector('#team-text').value); app.querySelector('#msg').textContent = 'Copied.'; }
-      catch { app.querySelector('#team-text').select(); app.querySelector('#msg').textContent = 'Press Ctrl/Cmd+C to copy.'; }
-    };
+  editor?.destroy();
+  app.innerHTML = `${header('Team')}
+    <section class="panel">
+      <div class="row">
+        <h2 class="grow" style="margin:0">Teambuilder</h2>
+        <button id="starter">Load starter team</button>
+        <button class="primary" id="save" data-testid="save-team" disabled>Save team</button>
+      </div>
+      <p class="muted small">Pokémon Showdown's teambuilder: search and click to pick Pokémon, moves, items and EVs. Teams are checked by the upstream validator in format <b>${h(content.format)}</b>; only a legal team is saved.</p>
+      <div id="status" class="small" data-testid="team-status" aria-live="polite"></div>
+      <div id="team-editor" data-testid="team-editor"></div>
+    </section>
+    <details class="panel" id="text-panel">
+      <summary><b>Showdown text</b> <span class="muted small">import / export</span></summary>
+      <p class="muted small">Paste a team exported from Pokémon Showdown, or copy this one. It follows the teambuilder above.</p>
+      <textarea id="team-text" spellcheck="false" data-testid="team-text"></textarea>
+      <div class="row">
+        <button class="primary" id="import" data-testid="import">Validate and save</button>
+        <button id="copy">Copy export</button>
+        <span id="msg" class="small"></span>
+      </div>
+    </details>`;
+  bindNav();
+  const q = sel => app.querySelector(sel);
+  const textBox = q('#team-text');
+  let latest = null; // last validation result, for the text in latestFor
+  let latestFor = null;
+  let text = save.team;
+  let seq = 0;
+  const showStatus = (r) => {
+    q('#save').disabled = !r?.ok || r.exported === save.team;
+    q('#status').innerHTML = !r ? '<span class="muted">Checking…</span>'
+      : r.ok ? (r.exported === save.team
+        ? `<span class="ok" data-testid="saved">✔ Saved: ${r.species.map(h).join(', ')}</span>`
+        : `<span class="ok">✔ Legal, not saved yet: ${r.species.map(h).join(', ')}</span>`)
+      : `<span class="problems">Not saved: fix the problems below.</span><ul class="problems" data-testid="problems">${(r.problems || []).map(p => `<li>${h(p)}</li>`).join('')}</ul>`;
   };
-  draw();
+  const check = async (t) => {
+    const mine = ++seq;
+    showStatus(null);
+    let r = await validateText(t);
+    if (r.type === 'error') r = { ok: false, problems: [`Engine error: ${r.message}`] };
+    if (mine === seq) { latest = r; latestFor = t; showStatus(r); }
+    return r;
+  };
+  let timer = null;
+  const changed = (t, { fromEditor = false } = {}) => {
+    text = t;
+    if (document.activeElement !== textBox) textBox.value = t;
+    if (!fromEditor) editor.setText(t);
+    clearTimeout(timer);
+    timer = setTimeout(() => check(t), 250);
+  };
+  const saveTeam = async (r) => {
+    if (!r.ok) return false;
+    Object.assign(save, { team: r.exported, species: r.species });
+    store();
+    showStatus(r);
+    return true;
+  };
+  editor = mountTeamEditor(q('#team-editor'), { text, onChange: t => changed(t, { fromEditor: true }) });
+  textBox.value = text;
+  check(text);
+  q('#save').onclick = async () => saveTeam(latestFor === text ? latest : await check(text));
+  q('#starter').onclick = () => changed(content.starterTeam);
+  q('#import').onclick = async () => {
+    const typed = textBox.value;
+    const r = await check(typed);
+    if (await saveTeam(r)) { editor.setText(r.exported); text = r.exported; textBox.value = r.exported; }
+    q('#msg').innerHTML = r.ok ? '<span class="ok">Imported.</span>' : '<span class="problems">Not saved: fix the problems above.</span>';
+  };
+  q('#copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(textBox.value); q('#msg').textContent = 'Copied.'; }
+    catch { textBox.select(); q('#msg').textContent = 'Press Ctrl/Cmd+C to copy.'; }
+  };
 }
-
 // ---------- battle ----------
 let active = null;
 function startBattle(gym) {

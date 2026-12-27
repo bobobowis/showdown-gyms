@@ -80,8 +80,13 @@ await esbuild.build({
     fs: './shims/empty.cjs', path: './shims/path.cjs', 'node:util': './shims/node-util.cjs', 'node:crypto': './shims/empty.cjs',
   },
   define: { 'process.env.NODE_ENV': '"production"', __dirname: '"/ps/sim"' },
-  entryPoints: entries.length ? entries : ['src/sim/worker.js', 'src/main.js'],
+  entryPoints: entries.length ? entries : { 'sim/worker': 'src/sim/worker.js', main: 'src/main.js', 'teambuilder-frame': 'src/teambuilder/frame.js', 'team-embed': 'src/teambuilder/embed.js' },
   outdir: 'public/build',
+});
+// Globals for the upstream team editor: a classic script that must run before ps/js/battle-team-editor.js.
+await esbuild.build({
+  bundle: true, minify: !process.env.NOMINIFY, format: 'iife', platform: 'browser', target: 'es2022', logLevel: 'warning',
+  entryPoints: ['src/teambuilder/ps-shim.js'], outfile: 'public/build/ps-shim.js',
 });
 
 // Upstream renderer: copy what the replay page loads (see docs/ARCHITECTURE-AUDIT.md §2), nothing else.
@@ -93,6 +98,13 @@ for (const f of ['lib/jquery-1.11.0.min.js', 'lib/html-sanitizer-minified.js', '
 for (const f of ['pokedex.js', 'moves.js', 'abilities.js', 'items.js', 'graphics.js', 'typechart.js']) copy(`data/${f}`);
 for (const f of ['battle.css', 'battle-log.css']) copy(`style/${f}`);
 copy('fx');
+// Upstream teambuilder team editor (public/teambuilder.html): what teams.pokemonshowdown.com loads for it, plus the
+// search and learnset tables that editing (not only viewing) needs.
+for (const f of ['lib/preact.min.js', 'miniedit.js', 'battle-dex-search.js', 'battle-searchresults.js',
+  'battle-team-editor.js']) copy(`js/${f}`);
+for (const f of ['aliases.js', 'search-index.js', 'teambuilder-tables.js', 'text/en.js']) copy(`data/${f}`);
+for (const f of ['client2.css', 'battle-search.css', 'utilichart.css', 'teambuilder.css', 'font-awesome.css']) copy(`style/${f}`);
+for (const d of ['style/font', 'style/fonts']) if (fs.existsSync(`${CLIENT}/${d}`)) copy(d);
 fs.copyFileSync(`${CLIENT}/../LICENSE`, `${out}/LICENSE-client.txt`);
 fs.copyFileSync(`${SERVER}/LICENSE`, `${out}/LICENSE-server.txt`);
 fs.copyFileSync('LICENSE', 'public/LICENSE.txt');

@@ -95,6 +95,53 @@ try {
   await page.screenshot({ path: `${OUT}/admin-03-saved.png` });
   step('legal team saved to content files');
 
+  // Upstream teambuilder in the admin: open it on a leader team that has a Level line, replace the last Pokémon by
+  // search and click, save; the team file gets the new set and keeps the Level line.
+  await page.click('[data-testid="region-item-shinobi"] [data-open]');
+  await page.waitForSelector(gym('copyninja'));
+  const ninjaText = file('teams/shinobi/copyninja.txt').replace('Ditto @ Choice Scarf\n', 'Ditto @ Choice Scarf\nLevel: 45\n');
+  await setValue(`${gym('copyninja')} [name="teamText"]`, ninjaText);
+  await page.click('[data-testid="open-editor-copyninja"]');
+  const tb = await (await page.waitForSelector(`${gym('copyninja')} iframe.team-editor-frame`)).contentFrame();
+  await tb.waitForSelector('html[data-ready]');
+  await tb.waitForSelector('input[name="pokemon"]');
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const tbButtons = async text => {
+    const out = [];
+    for (const el of await tb.$$('button')) if ((await el.evaluate(e => e.innerText.trim())) === text) out.push(el);
+    return out;
+  };
+  const slotCount = await tb.$$eval('input[name="pokemon"]', els => els.length);
+  await (await tbButtons('Delete')).at(-1).click();
+  await tb.waitForFunction(n => document.querySelectorAll('input[name="pokemon"]').length === n - 1, {}, slotCount);
+  await (await tbButtons('Add Pokémon'))[0].click();
+  await pause(300);
+  await page.keyboard.type('Clefable');
+  await (await tb.waitForSelector('a[data-entry="pokemon|Clefable"]')).click();
+  const slotN = slotCount - 1;
+  const pick = async (field, text) => {
+    await tb.click(`input[data-focus="set-${slotN}-${field}"]`);
+    await page.keyboard.type(text);
+    await pause(200);
+    await page.keyboard.press('Enter');
+    await pause(200);
+  };
+  await pick('ability', 'Magic Guard');
+  await pick('item', 'Leftovers');
+  for (const [i, m] of ['Moonblast', 'Soft-Boiled', 'Calm Mind', 'Flamethrower'].entries()) await pick(`move-${i}`, m);
+  await tb.click('button[name="setStatFormGuesses"]');
+  await page.waitForFunction(sel => /Clefable[\s\S]*EVs:[\s\S]*Flamethrower/.test(document.querySelector(sel).value), {}, `${gym('copyninja')} [name="teamText"]`);
+  await page.$eval(`${gym('copyninja')} iframe`, el => el.scrollIntoView({ block: 'start' }));
+  await shot('admin-04-teambuilder');
+  await page.click('[data-testid="save"]');
+  await page.waitForSelector('.status.ok');
+  const ninjaSaved = file('teams/shinobi/copyninja.txt');
+  assert.match(ninjaSaved, /^Clefable @ Leftovers$/m);
+  assert.match(ninjaSaved, /- Soft-Boiled/);
+  assert.match(ninjaSaved, /^Ditto @ Choice Scarf\n(?:(?!\n\n)[\s\S])*^Level: 45$/m, "Level line kept through the editor");
+  assert.match(ninjaSaved, /^- Transform\n\n/m, "no empty move lines");
+  step('leader team built in the upstream teambuilder; Level line kept; saved to the team file');
+
   // The game served by the same server shows the change after a reload.
   await page.goto(BASE);
   await page.evaluate(() => localStorage.clear());
@@ -104,7 +151,7 @@ try {
   assert.match(card, /Zed, The Test Leader/);
   assert.match(card, /Edited in the admin\./);
   assert.match(card, /Lucario/);
-  await shot('admin-04-game-shows-edit');
+  await shot('admin-05-game-shows-edit');
   step('game shows the edited gym after reload');
 
   // Reorder regions: move the first one down; the game home follows.
@@ -140,7 +187,7 @@ try {
     await setValue(`[data-gym-index="0"] [name="${k}"]`, v);
   }
   await page.$eval('[data-gym-index="0"] [name="boss"]', el => { el.checked = true; });
-  await shot('admin-05-new-region');
+  await shot('admin-06-new-region');
   await page.click('[data-testid="save"]');
   await page.waitForSelector('[data-testid="region-item-galaxy"]');
   assert.match(await status(), /Region created/);
@@ -164,7 +211,7 @@ try {
   await page.click('[data-testid="save"]');
   await page.waitForSelector('.status.ok');
   assert.match(file('starter-team.txt'), /Garchomp @ Choice Scarf/);
-  await shot('admin-06-starter');
+  await shot('admin-07-starter');
   step('starter team edited');
 
   assert.deepEqual(errors, [], 'no page errors');

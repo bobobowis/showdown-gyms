@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team editor</title>
+<link rel="icon" href="data:,">
+<!-- The Pokémon Showdown teambuilder's team editor (play.pokemonshowdown.com/src/battle-team-editor.tsx), unmodified,
+     from the pinned client build (AGPL-3.0, see NOTICE). Embedded by src/teambuilder/embed.js in an iframe so its
+     stylesheets stay out of the game and admin pages. -->
+<link rel="stylesheet" href="ps/style/font-awesome.css">
+<link rel="stylesheet" href="ps/style/client2.css">
+<link rel="stylesheet" href="ps/style/battle-search.css">
+<link rel="stylesheet" href="ps/style/utilichart.css">
+<link rel="stylesheet" href="ps/style/teambuilder.css">
+<style>
+  html, body { background: #fff; margin: 0; }
+  #editor { padding: 8px; }
+  .tb-alt { display: inline-block; font-size: 9px; line-height: 14px; min-width: 32px; padding: 0 2px; text-align: center;
+    border: 1px solid #aaa; border-radius: 3px; vertical-align: middle; text-transform: uppercase; }
+</style>
+<script>window.Config = { routes: { root: location.host, client: location.host + location.pathname.replace(/[^/]*$/, '') + 'ps', dex: '', replays: '', users: '', teams: '' }, server: null, defaultserver: {}, customcolors: {} };</script>
+<script src="ps/js/lib/preact.min.js"></script>
+<script>window.exports = window;</script>
+<script src="ps/data/text/en.js"></script><!-- stat, type and nature names (TL.*) are read from this when battledata loads -->
+<script src="ps/js/battledata.js"></script>
+<script src="ps/data/pokedex.js"></script>
+<script src="ps/data/moves.js"></script>
+<script src="ps/data/items.js"></script>
+<script src="ps/data/abilities.js"></script>
+<script src="ps/data/typechart.js"></script>
+<script src="ps/data/aliases.js"></script>
+<script src="ps/data/search-index.js"></script>
+<script src="ps/data/teambuilder-tables.js"></script>
+<script src="ps/js/battle-tooltips.js"></script>
+<script src="ps/js/miniedit.js"></script>
+<script src="build/ps-shim.js"></script>
+<script src="ps/js/battle-dex-search.js"></script>
+<script src="ps/js/battle-searchresults.js"></script>
+<script src="ps/js/battle-team-editor.js"></script>
+</head>
+<body>
+<div id="editor"><p>Loading the teambuilder…</p></div>
+<script type="module" src="build/teambuilder-frame.js"></script>
+</body>
+</html>

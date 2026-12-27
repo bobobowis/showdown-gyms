@@ -54,6 +54,8 @@ const page = await browser.newPage();
 await page.setViewport({ width: 1100, height: 900 });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
+const external = [];
+page.on('request', r => { const host = new URL(r.url()).hostname; if (!['127.0.0.1', 'localhost'].includes(host) && !r.url().startsWith('data:')) external.push(r.url()); });
 page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
 const shot = name => page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
 const step = msg => console.log(`· ${msg}`);
@@ -70,7 +72,10 @@ try {
 
   // Team import: an illegal team is refused with the upstream validator's message, a valid one is saved.
   await page.click('[data-nav="#/team"]');
-  await page.waitForSelector('[data-testid="team-text"]');
+  const frame = await (await page.waitForSelector('iframe.team-editor-frame')).contentFrame();
+  await frame.waitForSelector('html[data-ready]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="team-status"]')?.textContent.includes('Saved'));
+  await page.$eval('#text-panel', el => { el.open = true; });
   const setText = async text => page.$eval('[data-testid="team-text"]', (el, t) => { el.value = t; }, text);
   await setText('Pikachu @ Light Ball\nAbility: Static\nEVs: 252 Atk\n- Spore');
   await page.click('[data-testid="import"]');
@@ -83,24 +88,46 @@ try {
   await page.waitForSelector('[data-testid="saved"]');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('multiverse-gym-save-v1')));
   assert.deepEqual(saved.species, ['Kyogre', 'Mewtwo', 'Garchomp', 'Togekiss']);
-  const slots = await page.$$eval('.slot [data-f="species"]', els => els.map(e => e.value));
-  assert.deepEqual(slots, ['Kyogre', 'Mewtwo', 'Garchomp', 'Togekiss']);
-  step('team imported and validated');
+  const editorSpecies = () => frame.$$eval('input[name="pokemon"]', els => els.map(e => e.value));
+  await frame.waitForFunction(() => document.querySelectorAll('input[name="pokemon"]').length === 4);
+  assert.deepEqual(await editorSpecies(), ['Kyogre', 'Mewtwo', 'Garchomp', 'Togekiss'], 'imported text reaches the upstream editor');
+  step('team imported as text, validated, shown in the upstream teambuilder');
 
-  // Slot editor: replace slot 4 (Togekiss) by editing the form, apply, and check the validated save.
-  const slot = sel => `.slot[data-slot="3"] ${sel}`;
-  const fill = async (sel, value) => page.$eval(slot(sel), (el, v) => { el.value = v; }, value);
-  await fill('[data-f="species"]', 'Clefable');
-  await fill('[data-f="ability"]', 'Magic Guard');
-  for (const [i, m] of ['Moonblast', 'Soft-Boiled', 'Calm Mind', 'Flamethrower'].entries()) await fill(`[data-f="move"][data-m="${i}"]`, m);
-  await page.click('#apply');
-  await page.waitForFunction(() => document.querySelector('[data-testid="saved"]')?.textContent.includes('Slots saved'));
+  // Upstream teambuilder: replace slot 4 (Togekiss) by search and click, then save the validated team.
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const buttons = async text => {
+    const out = [];
+    for (const el of await frame.$$('button')) if ((await el.evaluate(e => e.innerText.trim())) === text) out.push(el);
+    return out;
+  };
+  await (await buttons('Delete')).at(-1).click();
+  await frame.waitForFunction(() => document.querySelectorAll('input[name="pokemon"]').length === 3);
+  await (await buttons('Add Pokémon'))[0].click();
+  await pause(300);
+  await page.keyboard.type('Clefable');
+  await (await frame.waitForSelector('a[data-entry="pokemon|Clefable"]')).click();
+  const pick = async (field, text) => {
+    await frame.click(`input[data-focus="set-3-${field}"]`);
+    await page.keyboard.type(text);
+    await pause(200);
+    await page.keyboard.press('Enter');
+    await pause(200);
+  };
+  await pick('ability', 'Magic Guard');
+  await pick('item', 'Leftovers');
+  for (const [i, m] of ['Moonblast', 'Soft-Boiled', 'Calm Mind', 'Flamethrower'].entries()) await pick(`move-${i}`, m);
+  await frame.click('button[name="setStatFormGuesses"]'); // the editor's suggested EV spread
+  await page.waitForFunction(() => document.querySelector('[data-testid="team-status"]')?.textContent.includes('Legal, not saved yet'));
+  await page.click('[data-testid="save-team"]');
+  await page.waitForSelector('[data-testid="saved"]');
   const edited = await page.evaluate(() => JSON.parse(localStorage.getItem('multiverse-gym-save-v1')));
   assert.deepEqual(edited.species, ['Kyogre', 'Mewtwo', 'Garchomp', 'Clefable']);
-  assert.match(edited.team, /^Clefable @ Leftovers/m, 'no stale nickname');
+  assert.match(edited.team, /^Clefable @ Leftovers/m);
+  assert.match(edited.team, /Ability: Magic Guard/);
   assert.match(edited.team, /- Soft-Boiled/);
+  assert.match(edited.team, /EVs: /);
   await shot('03-teambuilder');
-  step('slot editor changed slot 4 to Clefable and saved');
+  step('upstream teambuilder: slot 4 changed to Clefable by search and click, validated and saved');
 
   await page.goto(`${BASE}?seed=${SEED}#/region/shinobi`);
   await page.waitForSelector('[data-gym="prankster"]');
@@ -203,6 +230,7 @@ try {
   step('mobile layout fits');
 
   assert.deepEqual(errors, [], 'no page errors');
+  assert.deepEqual(external, [], 'no requests to outside hosts (providers none and local)');
   console.log(`e2e passed; screenshots in ${OUT}/`);
 } catch (e) {
   await shot('failure').catch(() => {});

@@ -6,6 +6,12 @@ regions. Battles run on the upstream simulator and are drawn by the upstream cli
 
 Architecture and decisions: [docs/ARCHITECTURE-AUDIT.md](docs/ARCHITECTURE-AUDIT.md).
 
+Teams are built in Pokémon Showdown's own teambuilder: the client's team editor, unmodified, embedded from the pinned
+build (`public/teambuilder.html`, §7 of the audit). It is used for your team (`#/team`) and in the admin for leader
+and starter teams. Showdown text import/export stays available next to it.
+
+![Teambuilder](docs/screenshots/03-teambuilder.png)
+
 ```mermaid
 flowchart LR
   UI[src/main.js<br/>regions, gyms, teambuilder,<br/>battle controls, save] -->|choices| W[build/sim/worker.js<br/>upstream sim + gym AI]
@@ -25,6 +31,7 @@ npm test             # unit tests (Node) + browser e2e (needs the server running
 ```
 
 `npm run test:e2e` checks the browser worker against the Node sim on 1,535 validations, then plays the whole flow
+(including a team edited by search and click in the teambuilder)
 and writes screenshots to `artifacts/` (a reference set is in `docs/screenshots/`). Override with `URL=`, `SEED=`,
 `CHROME=`.
 
@@ -40,8 +47,9 @@ the browser changed shape.
 - `content/regions/<id>.json`: region (`name`, `inspiredBy`, `blurb`, `color`, `backdrop` = an upstream `fx/` image,
   `requires.badges`) and its gyms (`leader`, `title`, `badge`, `level`, `intro`/`win`/`lose` lines, `requires` = earlier
   gym ids, `boss`, `team` = path to a team file).
-- `content/teams/<region>/<gym>.txt`: the leader's team in Showdown export format (paste from Showdown's
-  teambuilder). Each set fights at the gym level unless it has its own `Level:` line.
+- `content/teams/<region>/<gym>.txt`: the leader's team in Showdown export format (build it in the admin's
+  teambuilder, or paste from Showdown). Each set fights at the gym level unless it has its own `Level:` line. The
+  teambuilder drops an explicit `Level: 100` (Showdown's default), so give such a gym level 100 instead.
 - `content/starter-team.txt`: the team a new save starts with.
 
 Regions are shown in `order` (when set), then by `requires.badges`, then id. `npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
@@ -63,7 +71,7 @@ address, and is not part of the static site: its UI lives in `admin/` and `npm r
 |---|---|
 | Regions: create, edit (name, theme, colour, backdrop, badge requirement, blurb), reorder, remove | `content/regions/<id>.json` (reorder sets `order`) |
 | Gyms: leader, title, badge, level, unlock rules (earlier gyms), intro/win/lose lines, boss, add/reorder/remove | the region file |
-| Leader teams, as Showdown export text | `content/teams/<region>/<gym>.txt` |
+| Leader teams, in the Showdown teambuilder ("Edit in teambuilder") or as export text | `content/teams/<region>/<gym>.txt` |
 | Starter team | `content/starter-team.txt` |
 
 Every save checks the whole content like `npm run content` (schema, unlock rules, every team with the upstream
@@ -73,10 +81,11 @@ Removing a gym or region deletes its files: git is the undo. Ids are fixed once 
 
 ![Admin: region editor](docs/screenshots/admin-01-region.png)
 ![Admin: illegal team refused](docs/screenshots/admin-02-team-invalid.png)
-![Game after the edit](docs/screenshots/admin-04-game-shows-edit.png)
+![Admin: leader team in the teambuilder](docs/screenshots/admin-04-teambuilder.png)
+![Game after the edit](docs/screenshots/admin-05-game-shows-edit.png)
 
 Tests: `tests/unit/admin.test.mjs` (save and validation on a temp copy of `content/`, HTTP guards, no admin in the
-build) and `npm run test:admin` (headless Chrome: edit a gym, see it in the game, reorder, create and remove a region,
+build) and `npm run test:admin` (headless Chrome: edit a gym, build a leader team in the teambuilder, see it in the game, reorder, create and remove a region,
 starter team; screenshots `artifacts/admin-*.png`). Neither touches the repo's `content/`.
 
 ## Assets
