@@ -23,6 +23,16 @@ export function applyAssets(a = {}, params = new URLSearchParams(location.search
     return sound;
   };
   // Missing sprites (provider "none", or an incomplete local folder): hide the broken image, keep the battle going.
-  document.addEventListener('error', e => { if (e.target?.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+  // Type and category icons in tooltips carry alt text: show it instead (e.g. "(Tera Electric)").
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (img?.tagName !== 'IMG') return;
+    if (img.alt && img.closest('#tooltipwrapper')) {
+      const label = document.createElement('span');
+      label.className = 'img-alt';
+      label.textContent = img.alt;
+      img.replaceWith(label);
+    } else img.style.visibility = 'hidden';
+  }, true);
   document.documentElement.dataset.assets = provider;
 }
