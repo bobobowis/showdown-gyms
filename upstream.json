@@ -1,0 +1,4 @@
+{
+  "server": { "repo": "https://github.com/smogon/pokemon-showdown.git", "sha": "3d8b6ce765e3545403a6f0e69b916681716b59ee" },
+  "client": { "repo": "https://github.com/smogon/pokemon-showdown-client.git", "sha": "ff6bfb926cc2b8a576300ce286fad4ef7f34aa8b" }
+}

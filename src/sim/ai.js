@@ -1,5 +1,6 @@
 // Gym leader AI: picks the move with the best expected value, switches on bad matchups.
-import { Dex } from './engine.js';
+// Uses the battle's own dex (battle.dex), so it runs unchanged in the worker and in Node tests.
+let Dex = null;
 
 const rand = (battle) => battle.prng.random();
 
@@ -45,6 +46,8 @@ function matchup(mon, foe) {
 }
 
 export function chooseAction(battle, request) {
+  Dex = battle.dex;
+  if (request.teamPreview) return 'default';
   const side = battle.sides[1];
   const foe = battle.sides[0].active[0];
   const self = side.active[0];

@@ -1,0 +1,26 @@
+Hitmonchan @ Punching Glove
+Ability: Iron Fist
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Drain Punch
+- Mach Punch
+- Ice Punch
+- Thunder Punch
+
+Hitmonlee @ Life Orb
+Ability: Reckless
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- High Jump Kick
+- Knock Off
+- Blaze Kick
+- Mach Punch
+
+Medicham @ Choice Band
+Ability: Pure Power
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- High Jump Kick
+- Zen Headbutt
+- Bullet Punch
+- Ice Punch

@@ -1,0 +1,35 @@
+Aegislash @ Leftovers
+Ability: Stance Change
+EVs: 252 HP / 252 SpA / 4 SpD
+Quiet Nature
+- Shadow Ball
+- Sacred Sword
+- King's Shield
+- Shadow Sneak
+
+Kingambit @ Leftovers
+Ability: Supreme Overlord
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Kowtow Cleave
+- Iron Head
+- Sucker Punch
+- Swords Dance
+
+Samurott @ Life Orb
+Ability: Torrent
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Razor Shell
+- Sacred Sword
+- Aqua Jet
+- Swords Dance
+
+Gallade @ Galladite
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Sacred Sword
+- Psycho Cut
+- Night Slash
+- Swords Dance

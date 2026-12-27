@@ -3,12 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ashvale Gym Circuit</title>
+<title>Multiverse Gym Challenge</title>
 <link rel="icon" href="data:,">
+<!-- Upstream Pokémon Showdown battle renderer (AGPL-3.0, see NOTICE): the script set replay.pokemonshowdown.com loads. -->
+<link rel="stylesheet" href="ps/style/battle.css">
+<link rel="stylesheet" href="ps/style/battle-log.css">
 <link rel="stylesheet" href="style.css">
+<script>window.Config = { routes: { root: location.host, client: location.host + location.pathname.replace(/[^/]*$/, '') + 'ps', dex: '', replays: '', users: '', teams: '' }, server: null, defaultserver: {}, customcolors: {} };</script>
+<script src="ps/js/lib/jquery-1.11.0.min.js"></script>
+<script src="ps/js/lib/html-sanitizer-minified.js"></script>
+<script src="ps/js/battle-sound.js"></script>
+<script src="ps/js/battledata.js"></script>
+<script src="ps/data/pokedex.js"></script>
+<script src="ps/data/moves.js"></script>
+<script src="ps/data/abilities.js"></script>
+<script src="ps/data/items.js"></script>
+<script src="ps/data/typechart.js"></script>
+<script src="ps/data/graphics.js"></script>
+<script src="ps/js/battle-tooltips.js"></script>
+<script src="ps/js/battle.js"></script>
 </head>
 <body>
 <main id="app"><p class="muted">Loading…</p></main>
+<footer class="foot">
+  Battles, Pokédex and renderer: <a href="https://github.com/smogon/pokemon-showdown">Pokémon Showdown</a> (MIT) and
+  <a href="https://github.com/smogon/pokemon-showdown-client">its client</a> (AGPL-3.0). This app is AGPL-3.0:
+  <a href="NOTICE.txt">notice and source</a>. Pokémon is © Nintendo, Game Freak and Creatures; not affiliated.
+</footer>
 <script type="module" src="build/main.js"></script>
 </body>
 </html>
