@@ -143,4 +143,5 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
   - An explicit `Level: 100` line is dropped when the editor rewrites a team, because 100 is Showdown's default. In a
     gym below level 100 that set then fights at the gym level. Other `Level:` lines are kept (asserted in admin e2e).
   - With provider `none` there are no Pokémon icons or type images; the editor shows type names as text instead.
-  - On a phone the editor uses upstream's compact layout, which is tight at 340 px.
+  - On a phone the frame spans the full screen width, which upstream's narrow layout needs: below about 380 px its
+    headings overlap. Long names are truncated in the fields, as on Showdown itself (asserted in e2e).

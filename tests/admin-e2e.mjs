@@ -54,6 +54,40 @@ const gym = id => `[data-testid="gym-${id}"]`;
 const setValue = (sel, v) => page.$eval(sel, (el, val) => { el.value = val; }, v);
 const status = () => page.$eval('[data-testid="status"]', el => el.textContent);
 const file = rel => fs.readFileSync(path.join(contentDir, rel), 'utf8');
+const pause = ms => new Promise(r => setTimeout(r, ms));
+// Drives the embedded upstream teambuilder of one gym (or the starter team) by search and click.
+async function openTeambuilder(scope, gymId) {
+  if (gymId) await page.click(gymId.startsWith("[") ? gymId : `[data-testid="open-editor-${gymId}"]`);
+  const frame = await (await page.waitForSelector(`${scope} iframe.team-editor-frame`)).contentFrame();
+  await frame.waitForSelector('html[data-ready]');
+  const buttons = async text => {
+    const out = [];
+    for (const el of await frame.$$('button')) if ((await el.evaluate(e => e.innerText.trim())) === text) out.push(el);
+    return out;
+  };
+  const type = async (focus, text) => {
+    await frame.click(`input[data-focus="${focus}"]`);
+    await page.keyboard.type(text);
+    await pause(200);
+  };
+  return {
+    frame, buttons, type,
+    async addPokemon(species) {
+      await (await buttons('Add Pokémon'))[0].click();
+      await pause(300);
+      await page.keyboard.type(species);
+      await (await frame.waitForSelector(`a[data-entry="pokemon|${species}"]`)).click();
+    },
+    async fillSet(n, { ability, item, moves }) {
+      for (const [field, text] of [['ability', ability], ['item', item], ...moves.map((m, i) => [`move-${i}`, m])]) {
+        await type(`set-${n}-${field}`, text);
+        await page.keyboard.press('Enter');
+        await pause(200);
+      }
+      await frame.click('button[name="setStatFormGuesses"]'); // the editor's suggested EV spread
+    },
+  };
+}
 
 try {
   await page.goto(`${BASE}admin`);
@@ -101,38 +135,26 @@ try {
   await page.waitForSelector(gym('copyninja'));
   const ninjaText = file('teams/shinobi/copyninja.txt').replace('Ditto @ Choice Scarf\n', 'Ditto @ Choice Scarf\nLevel: 45\n');
   await setValue(`${gym('copyninja')} [name="teamText"]`, ninjaText);
-  await page.click('[data-testid="open-editor-copyninja"]');
-  const tb = await (await page.waitForSelector(`${gym('copyninja')} iframe.team-editor-frame`)).contentFrame();
-  await tb.waitForSelector('html[data-ready]');
-  await tb.waitForSelector('input[name="pokemon"]');
-  const pause = ms => new Promise(r => setTimeout(r, ms));
-  const tbButtons = async text => {
-    const out = [];
-    for (const el of await tb.$$('button')) if ((await el.evaluate(e => e.innerText.trim())) === text) out.push(el);
-    return out;
-  };
-  const slotCount = await tb.$$eval('input[name="pokemon"]', els => els.length);
-  await (await tbButtons('Delete')).at(-1).click();
-  await tb.waitForFunction(n => document.querySelectorAll('input[name="pokemon"]').length === n - 1, {}, slotCount);
-  await (await tbButtons('Add Pokémon'))[0].click();
-  await pause(300);
-  await page.keyboard.type('Clefable');
-  await (await tb.waitForSelector('a[data-entry="pokemon|Clefable"]')).click();
-  const slotN = slotCount - 1;
-  const pick = async (field, text) => {
-    await tb.click(`input[data-focus="set-${slotN}-${field}"]`);
-    await page.keyboard.type(text);
-    await pause(200);
-    await page.keyboard.press('Enter');
-    await pause(200);
-  };
-  await pick('ability', 'Magic Guard');
-  await pick('item', 'Leftovers');
-  for (const [i, m] of ['Moonblast', 'Soft-Boiled', 'Calm Mind', 'Flamethrower'].entries()) await pick(`move-${i}`, m);
-  await tb.click('button[name="setStatFormGuesses"]');
+  const tb = await openTeambuilder(gym('copyninja'), 'copyninja');
+  await tb.frame.waitForSelector('input[name="pokemon"]');
+  const slotCount = await tb.frame.$$eval('input[name="pokemon"]', els => els.length);
+  await (await tb.buttons('Delete')).at(-1).click();
+  await tb.frame.waitForFunction(n => document.querySelectorAll('input[name="pokemon"]').length === n - 1, {}, slotCount);
+  await tb.addPokemon('Clefable');
+  await tb.fillSet(slotCount - 1, { ability: 'Magic Guard', item: 'Leftovers', moves: ['Moonblast', 'Soft-Boiled', 'Calm Mind', 'Flamethrower'] });
   await page.waitForFunction(sel => /Clefable[\s\S]*EVs:[\s\S]*Flamethrower/.test(document.querySelector(sel).value), {}, `${gym('copyninja')} [name="teamText"]`);
   await page.$eval(`${gym('copyninja')} iframe`, el => el.scrollIntoView({ block: 'start' }));
   await shot('admin-04-teambuilder');
+
+  // Opening another gym's teambuilder detaches the first gym's text box: typing there must not reach the new editor.
+  const pranksterText = await page.$eval(`${gym('prankster')} [name="teamText"]`, el => el.value);
+  const tb2 = await openTeambuilder(gym('prankster'), 'prankster');
+  await page.$eval(`${gym('copyninja')} [name="teamText"]`, el => { el.value += '\n'; el.dispatchEvent(new Event('input')); });
+  await pause(500);
+  assert.deepEqual(await tb2.frame.$$eval('input[name="pokemon"]', els => els.map(e => e.value).filter(Boolean)),
+    pranksterText.split(/\n\s*\n/).filter(b => b.trim()).map(b => b.split(/[@\n]/)[0].trim()), 'second gym editor keeps its own team');
+  assert.equal(await page.$eval(`${gym('prankster')} [name="teamText"]`, el => el.value), pranksterText, 'second gym text untouched');
+
   await page.click('[data-testid="save"]');
   await page.waitForSelector('.status.ok');
   const ninjaSaved = file('teams/shinobi/copyninja.txt');
@@ -140,7 +162,7 @@ try {
   assert.match(ninjaSaved, /- Soft-Boiled/);
   assert.match(ninjaSaved, /^Ditto @ Choice Scarf\n(?:(?!\n\n)[\s\S])*^Level: 45$/m, "Level line kept through the editor");
   assert.match(ninjaSaved, /^- Transform\n\n/m, "no empty move lines");
-  step('leader team built in the upstream teambuilder; Level line kept; saved to the team file');
+  step('leader team built in the upstream teambuilder; Level line kept; second gym editor not cross-wired; saved');
 
   // The game served by the same server shows the change after a reload.
   await page.goto(BASE);
@@ -183,21 +205,30 @@ try {
   await setValue('[name="blurb"]', 'Trainers among the stars.');
   await setValue('[data-testid="region-badges"]', '3');
   await setValue('[data-gym-index="0"] [name="id"]', 'pilot');
-  for (const [k, v] of [['leader', 'Nova'], ['title', 'The Pilot'], ['badge', 'Comet Badge'], ['level', '50'], ['intro', 'Ready for launch.'], ['win', 'Smooth flying.'], ['lose', 'Grounded.'], ['teamText', GOOD_TEAM]]) {
+  for (const [k, v] of [['leader', 'Nova'], ['title', 'The Pilot'], ['badge', 'Comet Badge'], ['level', '50'], ['intro', 'Ready for launch.'], ['win', 'Smooth flying.'], ['lose', 'Grounded.']]) {
     await setValue(`[data-gym-index="0"] [name="${k}"]`, v);
   }
+  // A new gym starts with no team: build it from blank. National Dex: a species and a mega stone that are not in
+  // Gen 9 proper both show up in the editor's search.
+  const blank = await openTeambuilder('[data-gym-index="0"]', '[data-gym-index="0"] [data-open-editor]');
+  await blank.addPokemon('Butterfree');
+  await blank.type('set-0-item', 'Gardevoirite');
+  await blank.frame.waitForSelector('a[data-entry="item|Gardevoirite"]');
+  await blank.frame.$eval('input[data-focus="set-0-item"]', el => { el.value = ''; });
+  await blank.fillSet(0, { ability: 'Compound Eyes', item: 'Heavy-Duty Boots', moves: ['Sleep Powder', 'Quiver Dance', 'Bug Buzz', 'Hurricane'] });
+  await page.waitForFunction(() => /Butterfree[\s\S]*EVs:[\s\S]*Hurricane/.test(document.querySelector('[data-gym-index="0"] [name="teamText"]').value));
   await page.$eval('[data-gym-index="0"] [name="boss"]', el => { el.checked = true; });
   await shot('admin-06-new-region');
   await page.click('[data-testid="save"]');
   await page.waitForSelector('[data-testid="region-item-galaxy"]');
   assert.match(await status(), /Region created/);
   assert.equal(JSON.parse(file('regions/galaxy.json')).gyms[0].boss, true);
-  assert.equal(file('teams/galaxy/pilot.txt'), GOOD_TEAM);
+  assert.match(file('teams/galaxy/pilot.txt'), /^Butterfree @ Heavy-Duty Boots\nAbility: Compound Eyes\n[\s\S]*- Hurricane$/m);
   await page.click('[data-testid="remove-region"]');
   await page.waitForFunction(() => !document.querySelector('[data-testid="region-item-galaxy"]'));
   assert.equal(fs.existsSync(path.join(contentDir, 'regions/galaxy.json')), false);
   assert.equal(fs.existsSync(path.join(contentDir, 'teams/galaxy')), false);
-  step('region created and removed');
+  step('region created with a team built from blank in the teambuilder (NatDex species and mega stone searchable), then removed');
 
   // Starter team editor: illegal refused, legal saved.
   await page.click('[data-testid="edit-starter"]');

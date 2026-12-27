@@ -1,7 +1,5 @@
 // Admin UI for content/: regions, gyms, leader teams and the starter team. Talks to scripts/admin.mjs, which
 // validates every save (schema + upstream TeamValidator) and writes nothing when there is a problem.
-import { mountTeamEditor } from '/build/team-embed.js';
-
 const nav = document.getElementById('nav');
 const editor = document.getElementById('editor');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -198,11 +196,17 @@ function renderRegion() {
 // source the form saves; the editor writes its export text into it, and pasted text goes back into the editor.
 // One editor at a time: each loads the full teambuilder tables.
 let teamEditor = null;
-function openTeamEditor(container, textarea) {
+let teamTextarea = null;
+async function openTeamEditor(container, textarea) {
   teamEditor?.destroy();
+  if (teamTextarea) teamTextarea.oninput = null; // the previous gym's text box must not drive the new editor
   document.querySelectorAll('[data-team-editor], [data-starter-editor]').forEach(c => c.replaceChildren());
-  teamEditor = mountTeamEditor(container, { base: '/', text: textarea.value, onChange: t => { textarea.value = t; } });
-  textarea.oninput = () => teamEditor?.setText(textarea.value);
+  // Loaded on first use, so the admin still works when public/build has not been rebuilt yet.
+  const { mountTeamEditor } = await import('/build/team-embed.js');
+  const mine = mountTeamEditor(container, { base: '/', text: textarea.value, onChange: t => { textarea.value = t; } });
+  teamEditor = mine;
+  teamTextarea = textarea;
+  textarea.oninput = () => { if (teamEditor === mine) mine.setText(textarea.value); };
 }
 
 /** Reads the form back into draft. */
@@ -283,6 +287,8 @@ function renderStarter() {
 function render() {
   teamEditor?.destroy();
   teamEditor = null;
+  if (teamTextarea) teamTextarea.oninput = null;
+  teamTextarea = null;
   renderNav();
   if (view.kind === 'starter') renderStarter();
   else if (draft) renderRegion();
