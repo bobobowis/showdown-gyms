@@ -102,7 +102,7 @@ function gymHtml(g, i, all) {
       <button type="button" class="mini danger" data-gym-remove="${i}" data-testid="gym-remove-${h(g.id)}">Remove gym</button>
     </div>
     <div class="fields">
-      <label>Id ${g.fresh ? '<span class="small">(a-z 0-9 -, fixed after save)</span>' : ''}<input name="id" value="${h(g.id)}" ${g.fresh ? '' : 'readonly'} pattern="[a-z0-9\\-]+"></label>
+      <label><span>Id ${g.fresh ? '<span class="small">(a-z 0-9 -, fixed after save)</span>' : ''}</span><input name="id" value="${h(g.id)}" ${g.fresh ? '' : 'readonly'} pattern="[a-z0-9\\-]+"></label>
       <label>Leader<input name="leader" value="${h(g.leader)}"></label>
       <label>Title<input name="title" value="${h(g.title)}"></label>
       <label>Badge<input name="badge" value="${h(g.badge)}"></label>
@@ -133,7 +133,7 @@ function renderRegion() {
   editor.innerHTML = `<form class="panel" id="region-form" style="--c:${h(r.color)}" autocomplete="off">
     <h2 style="margin-top:0">${isNew ? 'New region' : h(r.name)}</h2>
     <div class="fields">
-      <label>Id ${isNew ? '<span class="small">(a-z 0-9 -, also the file name)</span>' : ''}<input name="id" value="${h(r.id)}" ${isNew ? '' : 'readonly'} data-testid="region-id"></label>
+      <label><span>Id ${isNew ? '<span class="small">(a-z 0-9 -, also the file name)</span>' : ''}</span><input name="id" value="${h(r.id)}" ${isNew ? '' : 'readonly'} data-testid="region-id"></label>
       <label>Name<input name="name" value="${h(r.name)}" data-testid="region-name"></label>
       <label>Theme (inspired by)<input name="inspiredBy" value="${h(r.inspiredBy)}"></label>
       <label>Colour<span class="swatch"><input type="color" name="colorPick" value="${h(r.color)}"><input name="color" value="${h(r.color)}" data-testid="region-color"></span></label>
