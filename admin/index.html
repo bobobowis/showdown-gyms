@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multiverse Gym admin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<!-- Local content editor, served only by `npm run admin` (scripts/admin.mjs); not part of the static build. -->
+<main id="admin">
+  <header class="row panel">
+    <h1 class="grow">Multiverse Gym admin <span class="muted small">local · writes content/</span></h1>
+    <a href="/" target="game" data-testid="open-game">Open game</a>
+  </header>
+  <div class="layout">
+    <nav class="panel" id="nav"></nav>
+    <section id="editor"><p class="muted">Loading…</p></section>
+  </div>
+</main>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

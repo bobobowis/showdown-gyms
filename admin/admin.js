@@ -1,0 +1,257 @@
+// Admin UI for content/: regions, gyms, leader teams and the starter team. Talks to scripts/admin.mjs, which
+// validates every save (schema + upstream TeamValidator) and writes nothing when there is a problem.
+const nav = document.getElementById('nav');
+const editor = document.getElementById('editor');
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let data = { regions: [], starterTeam: '', backdrops: [] };
+let view = { kind: 'region', id: null }; // kind: region | new | starter
+let draft = null; // region being edited, with gyms[].teamText
+let isNew = false;
+let result = null; // last save outcome: { ok, error, problems, teamProblems, changed }
+
+async function api(method, url, body) {
+  if (method !== 'GET') body ??= {}; // the server takes writes only as JSON
+  const res = await fetch(url, {
+    method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+  });
+  const out = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+  return res.ok ? out : { ok: false, ...out };
+}
+
+async function load() {
+  data = await api('GET', '/api/content');
+}
+
+const blankGym = n => ({ id: `gym-${n}`, leader: '', title: '', badge: '', level: 50, requires: [], boss: false, intro: '', win: '', lose: '', teamText: '', fresh: true });
+const blankRegion = () => ({
+  id: '', name: '', inspiredBy: '', color: '#4f8cff', backdrop: data.backdrops.includes('bg-city.png') ? 'bg-city.png' : data.backdrops[0],
+  requires: { badges: 0 }, blurb: '', gyms: [blankGym(1)],
+});
+
+function open(kind, id) {
+  view = { kind, id };
+  result = null;
+  isNew = kind === 'new';
+  if (kind === 'region') draft = structuredClone(data.regions.find(r => r.id === id) || data.regions[0]);
+  if (kind === 'new') draft = blankRegion();
+  if (draft && kind !== 'starter') view.id = draft.id;
+  render();
+}
+
+// ---------- nav ----------
+function renderNav() {
+  nav.innerHTML = `<b>Regions <span class="muted small">(game order)</span></b>
+    ${data.regions.map((r, i) => `<div class="item ${view.kind === 'region' && view.id === r.id ? 'on' : ''}" style="--c:${h(r.color)}" data-testid="region-item-${h(r.id)}">
+      <button data-open="${h(r.id)}">${h(r.name)}<br><span class="muted small">${h(r.id)} · ${r.gyms.length} gyms · needs ${r.requires.badges} badges</span></button>
+      <button class="mini" data-move="${i}" data-dir="-1" title="Move up" ${i === 0 ? 'disabled' : ''} data-testid="region-up-${h(r.id)}">▲</button>
+      <button class="mini" data-move="${i}" data-dir="1" title="Move down" ${i === data.regions.length - 1 ? 'disabled' : ''} data-testid="region-down-${h(r.id)}">▼</button>
+    </div>`).join('')}
+    <button data-testid="new-region" class="${view.kind === 'new' ? 'primary' : ''}">+ New region</button>
+    <hr style="border-color:var(--line);width:100%">
+    <button data-testid="edit-starter" class="${view.kind === 'starter' ? 'primary' : ''}">Starter team</button>`;
+  nav.querySelectorAll('[data-open]').forEach(b => b.onclick = () => open('region', b.dataset.open));
+  nav.querySelectorAll('[data-move]').forEach(b => b.onclick = () => moveRegion(+b.dataset.move, +b.dataset.dir));
+  nav.querySelector('[data-testid="new-region"]').onclick = () => open('new');
+  nav.querySelector('[data-testid="edit-starter"]').onclick = () => open('starter');
+}
+
+async function moveRegion(i, dir) {
+  const ids = data.regions.map(r => r.id);
+  [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+  result = await api('POST', '/api/regions/order', { ids });
+  if (result.ok) { await load(); result.message = 'Order saved'; }
+  render();
+}
+
+// ---------- outcome ----------
+function statusHtml() {
+  if (!result) return '<span class="status muted small" data-testid="status">Unsaved changes are lost on reload.</span>';
+  if (result.ok) {
+    const files = (result.changed || []).map(f => (f.startsWith('-') ? `removed ${f.slice(1)}` : f));
+    return `<span class="status ok" data-testid="status">✔ ${h(result.message || 'Saved')}${files.length ? `: ${h(files.join(', '))}` : ' (no file changed)'}. Reload the game to see it.</span>`;
+  }
+  const teams = Object.keys(result.teamProblems || {});
+  const where = teams.length ? ` (illegal team: ${teams.join(', ')})` : '';
+  return `<span class="status bad" data-testid="status">✖ ${h((result.error || 'Not saved') + where)}</span>`;
+}
+function problemsHtml() {
+  if (!result || result.ok || !result.problems?.length) return '';
+  return `<ul class="problems" data-testid="problems">${result.problems.map(p => `<li>${h(p)}</li>`).join('')}</ul>`;
+}
+const teamProblemsHtml = (gymId, local) => {
+  const list = local || result?.teamProblems?.[gymId];
+  if (!list) return '';
+  if (!list.length) return `<div class="ok small" data-testid="team-ok-${h(gymId)}">✔ Legal in the game format</div>`;
+  return `<ul class="problems" data-testid="team-problems-${h(gymId)}">${list.map(p => `<li>${h(p)}</li>`).join('')}</ul>`;
+};
+
+// ---------- region editor ----------
+function gymHtml(g, i, all) {
+  const earlier = all.slice(0, i);
+  return `<fieldset class="gym-edit" data-gym-index="${i}" data-testid="gym-${h(g.id)}">
+    <legend>Gym ${i + 1}${g.boss ? ' · Boss' : ''}: ${h(g.leader || g.id)}</legend>
+    <div class="row" style="justify-content:flex-end;margin:-4px 0 6px">
+      <button type="button" class="mini" data-gym-move="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} data-testid="gym-up-${h(g.id)}">▲ Up</button>
+      <button type="button" class="mini" data-gym-move="${i}" data-dir="1" ${i === all.length - 1 ? 'disabled' : ''}>▼ Down</button>
+      <button type="button" class="mini danger" data-gym-remove="${i}" data-testid="gym-remove-${h(g.id)}">Remove gym</button>
+    </div>
+    <div class="fields">
+      <label>Id ${g.fresh ? '<span class="small">(a-z 0-9 -, fixed after save)</span>' : ''}<input name="id" value="${h(g.id)}" ${g.fresh ? '' : 'readonly'} pattern="[a-z0-9\\-]+"></label>
+      <label>Leader<input name="leader" value="${h(g.leader)}"></label>
+      <label>Title<input name="title" value="${h(g.title)}"></label>
+      <label>Badge<input name="badge" value="${h(g.badge)}"></label>
+      <label>Level<input name="level" type="number" min="1" max="100" value="${h(g.level)}"></label>
+      <label class="check"><input name="boss" type="checkbox" ${g.boss ? 'checked' : ''}> Boss gym</label>
+      <div class="wide"><span class="small muted">Unlocks after these badges of this region:</span>
+        <div class="reqs">${earlier.length ? earlier.map(e => `<label><input type="checkbox" name="requires" value="${h(e.id)}" ${g.requires.includes(e.id) ? 'checked' : ''}> ${h(e.badge || e.id)}</label>`).join('') : '<span class="muted small">none (first gym)</span>'}
+        ${g.requires.filter(r => !earlier.some(e => e.id === r)).map(r => `<label class="bad"><input type="checkbox" name="requires" value="${h(r)}" checked> ${h(r)} (not an earlier gym)</label>`).join('')}</div>
+      </div>
+    </div>
+    <div class="lines">
+      <label>Intro line<input name="intro" value="${h(g.intro)}"></label>
+      <label>Win line (leader says when you win)<input name="win" value="${h(g.win)}"></label>
+      <label>Lose line (leader says when you lose)<input name="lose" value="${h(g.lose)}"></label>
+      <label>Team (Showdown export text; each set fights at the gym level unless it has a Level line)
+        <textarea class="team" name="teamText" spellcheck="false" data-testid="team-${h(g.id)}">${h(g.teamText)}</textarea></label>
+      <div class="row"><button type="button" data-validate="${i}" data-testid="validate-${h(g.id)}">Validate team</button>
+        <div class="grow" data-team-out="${i}">${teamProblemsHtml(g.id)}</div></div>
+    </div>
+  </fieldset>`;
+}
+
+function renderRegion() {
+  const r = draft;
+  editor.innerHTML = `<form class="panel" id="region-form" style="--c:${h(r.color)}" autocomplete="off">
+    <h2 style="margin-top:0">${isNew ? 'New region' : h(r.name)}</h2>
+    <div class="fields">
+      <label>Id ${isNew ? '<span class="small">(a-z 0-9 -, also the file name)</span>' : ''}<input name="id" value="${h(r.id)}" ${isNew ? '' : 'readonly'} data-testid="region-id"></label>
+      <label>Name<input name="name" value="${h(r.name)}" data-testid="region-name"></label>
+      <label>Theme (inspired by)<input name="inspiredBy" value="${h(r.inspiredBy)}"></label>
+      <label>Colour<span class="swatch"><input type="color" name="colorPick" value="${h(r.color)}"><input name="color" value="${h(r.color)}" data-testid="region-color"></span></label>
+      <label>Battle backdrop<select name="backdrop">${data.backdrops.map(b => `<option ${b === r.backdrop ? 'selected' : ''}>${h(b)}</option>`).join('')}</select></label>
+      <label>Badges required<input name="badges" type="number" min="0" value="${h(r.requires.badges)}" data-testid="region-badges"></label>
+      <label class="wide">Blurb<textarea class="blurb" name="blurb">${h(r.blurb)}</textarea></label>
+    </div>
+    <h3 style="margin:16px 0 8px">Gyms <span class="muted small">(in order: a gym can only require earlier ones)</span></h3>
+    <div id="gyms">${r.gyms.map((g, i, all) => gymHtml(g, i, all)).join('')}</div>
+    <button type="button" data-testid="add-gym">+ Add gym</button>
+    <div class="actions">
+      <button type="submit" class="primary" data-testid="save">${isNew ? 'Create region' : 'Save region'}</button>
+      ${isNew ? '' : '<button type="button" class="danger" data-testid="remove-region">Remove region</button>'}
+      ${statusHtml()}
+    </div>
+    ${problemsHtml()}
+  </form>`;
+  const form = editor.querySelector('form');
+  form.colorPick.oninput = () => { form.color.value = form.colorPick.value; };
+  form.color.onchange = () => { if (/^#[0-9a-f]{6}$/i.test(form.color.value)) form.colorPick.value = form.color.value; };
+  form.onsubmit = e => { e.preventDefault(); saveRegion(); };
+  form.querySelector('[data-testid="add-gym"]').onclick = () => {
+    collect();
+    const used = new Set(data.regions.flatMap(x => x.gyms.map(g => g.id)).concat(draft.gyms.map(g => g.id)));
+    let n = draft.gyms.length + 1;
+    while (used.has(`gym-${n}`)) n++;
+    draft.gyms.push(blankGym(n));
+    render();
+  };
+  form.querySelectorAll('[data-gym-move]').forEach(b => b.onclick = () => {
+    collect();
+    const i = +b.dataset.gymMove, j = i + +b.dataset.dir;
+    [draft.gyms[i], draft.gyms[j]] = [draft.gyms[j], draft.gyms[i]];
+    render();
+  });
+  form.querySelectorAll('[data-gym-remove]').forEach(b => b.onclick = () => {
+    collect();
+    const g = draft.gyms[+b.dataset.gymRemove];
+    if (!confirm(`Remove gym ${g.leader || g.id}? Its team file is deleted on save (git keeps the history).`)) return;
+    draft.gyms.splice(+b.dataset.gymRemove, 1);
+    render();
+  });
+  form.querySelectorAll('[data-validate]').forEach(b => b.onclick = async () => {
+    collect();
+    const i = +b.dataset.validate;
+    const out = await api('POST', '/api/validate', { text: draft.gyms[i].teamText });
+    form.querySelector(`[data-team-out="${i}"]`).innerHTML = teamProblemsHtml(draft.gyms[i].id, out.problems || [out.error]);
+  });
+  form.querySelector('[data-testid="remove-region"]')?.addEventListener('click', removeRegion);
+}
+
+/** Reads the form back into draft. */
+function collect() {
+  const form = editor.querySelector('#region-form');
+  if (!form) return;
+  const v = n => form.querySelector(`:scope > .fields [name="${n}"]`).value; // gym fieldsets reuse names (id)
+  Object.assign(draft, {
+    id: v('id').trim(), name: v('name'), inspiredBy: v('inspiredBy'), color: v('color').trim(), backdrop: v('backdrop'),
+    blurb: v('blurb'), requires: { badges: Number(v('badges')) },
+  });
+  form.querySelectorAll('fieldset.gym-edit').forEach(fs => {
+    const g = draft.gyms[+fs.dataset.gymIndex];
+    const f = n => fs.querySelector(`[name="${n}"]`);
+    Object.assign(g, {
+      id: f('id').value.trim(), leader: f('leader').value, title: f('title').value, badge: f('badge').value,
+      level: Number(f('level').value), boss: f('boss').checked, intro: f('intro').value, win: f('win').value, lose: f('lose').value,
+      teamText: f('teamText').value,
+      requires: [...fs.querySelectorAll('[name="requires"]:checked')].map(c => c.value),
+    });
+  });
+}
+
+async function saveRegion() {
+  collect();
+  const wasNew = isNew;
+  const body = { ...draft, gyms: draft.gyms.map(({ fresh, ...g }) => g) };
+  result = isNew
+    ? await api('POST', '/api/regions', body)
+    : await api('PUT', `/api/regions/${encodeURIComponent(draft.id)}`, body);
+  if (result.ok) {
+    const id = draft.id;
+    await load();
+    const keep = result;
+    open('region', id);
+    result = { ...keep, message: wasNew ? 'Region created' : 'Saved' };
+  }
+  render();
+}
+
+async function removeRegion() {
+  if (!confirm(`Remove region ${draft.name}? Its region file and team files are deleted (git keeps the history).`)) return;
+  result = await api('DELETE', `/api/regions/${encodeURIComponent(draft.id)}`);
+  if (result.ok) {
+    const keep = { ...result, message: `Removed ${draft.name}` };
+    await load();
+    open('region', data.regions[0]?.id);
+    result = keep;
+  }
+  render();
+}
+
+// ---------- starter team ----------
+function renderStarter() {
+  editor.innerHTML = `<form class="panel" id="starter-form">
+    <h2 style="margin-top:0">Starter team</h2>
+    <p class="muted small">The team a new save starts with (content/starter-team.txt). Existing saves keep their own team.</p>
+    <textarea class="team" name="text" spellcheck="false" data-testid="starter-text">${h(data.starterTeam)}</textarea>
+    <div class="actions"><button type="submit" class="primary" data-testid="save">Save starter team</button>${statusHtml()}</div>
+    ${problemsHtml()}
+  </form>`;
+  const form = editor.querySelector('form');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const text = form.text.value;
+    result = await api('PUT', '/api/starter', { text });
+    if (result.ok) { await load(); result.message = 'Starter team saved'; } else data.starterTeam = text;
+    render();
+  };
+}
+
+function render() {
+  renderNav();
+  if (view.kind === 'starter') renderStarter();
+  else if (draft) renderRegion();
+  else editor.innerHTML = '<p class="muted">No regions yet: add one.</p>';
+}
+
+await load();
+open('region', data.regions[0]?.id);

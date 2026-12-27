@@ -44,9 +44,40 @@ the browser changed shape.
   teambuilder). Each set fights at the gym level unless it has its own `Level:` line.
 - `content/starter-team.txt`: the team a new save starts with.
 
-`npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
+Regions are shown in `order` (when set), then by `requires.badges`, then id. `npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
 (`[Gen 9] Multiverse Gym` = upstream `Standard NatDex` rules, `src/sim/custom-formats.cjs`). The player's team is
 capped at each gym's level.
+
+## Admin (local content editor)
+
+```sh
+npm run build        # once, so the game can load
+npm run admin        # http://127.0.0.1:4813/admin   (PORT= to change; the game is served at / on the same port)
+```
+
+A local-only editor for `content/`. It binds to `127.0.0.1`, refuses requests whose Host or Origin is not that
+address, and is not part of the static site: its UI lives in `admin/` and `npm run build` never copies it into
+`public/`.
+
+| Edit | Writes |
+|---|---|
+| Regions: create, edit (name, theme, colour, backdrop, badge requirement, blurb), reorder, remove | `content/regions/<id>.json` (reorder sets `order`) |
+| Gyms: leader, title, badge, level, unlock rules (earlier gyms), intro/win/lose lines, boss, add/reorder/remove | the region file |
+| Leader teams, as Showdown export text | `content/teams/<region>/<gym>.txt` |
+| Starter team | `content/starter-team.txt` |
+
+Every save checks the whole content like `npm run content` (schema, unlock rules, every team with the upstream
+`TeamValidator`). With any problem nothing is written and the problems show next to the field or team; otherwise the
+changed files are written and `public/build/content.json` is rebuilt, so reloading the game shows the change.
+Removing a gym or region deletes its files: git is the undo. Ids are fixed once saved (saves and team files use them).
+
+![Admin: region editor](docs/screenshots/admin-01-region.png)
+![Admin: illegal team refused](docs/screenshots/admin-02-team-invalid.png)
+![Game after the edit](docs/screenshots/admin-04-game-shows-edit.png)
+
+Tests: `tests/unit/admin.test.mjs` (save and validation on a temp copy of `content/`, HTTP guards, no admin in the
+build) and `npm run test:admin` (headless Chrome: edit a gym, see it in the game, reorder, create and remove a region,
+starter team; screenshots `artifacts/admin-*.png`). Neither touches the repo's `content/`.
 
 ## Assets
 
