@@ -1,0 +1,24 @@
+{
+  "name": "showdown-gyms",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "node src/check-data.mjs && node src/gen-moveinfo.mjs && node build.mjs",
+    "serve": "npx --yes http-server public -p 4801 -c-1",
+    "check": "node src/check-data.mjs",
+    "test": "node tests/e2e.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "pokemon-showdown": "^0.11.11"
+  },
+  "private": true,
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}
