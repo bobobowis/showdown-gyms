@@ -24,7 +24,9 @@ npm run serve        # http://127.0.0.1:4802
 npm test             # unit tests (Node) + browser e2e (needs the server running and Google Chrome)
 ```
 
-`npm run test:e2e` writes screenshots of the whole flow to `artifacts/`. Override with `URL=`, `SEED=`, `CHROME=`.
+`npm run test:e2e` checks the browser worker against the Node sim on 1,535 validations, then plays the whole flow
+and writes screenshots to `artifacts/` (a reference set is in `docs/screenshots/`). Override with `URL=`, `SEED=`,
+`CHROME=`.
 
 ## Upstream
 
@@ -61,5 +63,5 @@ Move animations and battle backdrops (`fx/`) always come from the upstream clien
 
 ## Licence
 
-AGPL-3.0-or-later (`LICENSE`), because the bundled battle renderer is AGPL-3.0. The simulator is MIT. See
+AGPL-3.0-only (`LICENSE`), because the bundled battle renderer is AGPL-3.0. The simulator is MIT. See
 `public/NOTICE.txt`. Upstream offers to relicense client files to MIT on request (see the client README).

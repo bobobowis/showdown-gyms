@@ -49,7 +49,7 @@ Timid Nature
 - Roost`;
 const TEAM_MOVES = { Kyogre: ['Origin Pulse', 'Thunder', 'Ice Beam', 'Water Spout'] };
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1100, height: 900 });
 const errors = [];
@@ -83,8 +83,22 @@ try {
   assert.deepEqual(saved.species, ['Kyogre', 'Mewtwo', 'Garchomp', 'Togekiss']);
   const slots = await page.$$eval('.slot [data-f="species"]', els => els.map(e => e.value));
   assert.deepEqual(slots, ['Kyogre', 'Mewtwo', 'Garchomp', 'Togekiss']);
-  await shot('03-teambuilder');
   step('team imported and validated');
+
+  // Slot editor: replace slot 4 (Togekiss) by editing the form, apply, and check the validated save.
+  const slot = sel => `.slot[data-slot="3"] ${sel}`;
+  const fill = async (sel, value) => page.$eval(slot(sel), (el, v) => { el.value = v; }, value);
+  await fill('[data-f="species"]', 'Clefable');
+  await fill('[data-f="ability"]', 'Magic Guard');
+  for (const [i, m] of ['Moonblast', 'Soft-Boiled', 'Calm Mind', 'Flamethrower'].entries()) await fill(`[data-f="move"][data-m="${i}"]`, m);
+  await page.click('#apply');
+  await page.waitForFunction(() => document.querySelector('[data-testid="saved"]')?.textContent.includes('Slots saved'));
+  const edited = await page.evaluate(() => JSON.parse(localStorage.getItem('multiverse-gym-save-v1')));
+  assert.deepEqual(edited.species, ['Kyogre', 'Mewtwo', 'Garchomp', 'Clefable']);
+  assert.match(edited.team, /^Clefable @ Leftovers/m, 'no stale nickname');
+  assert.match(edited.team, /- Soft-Boiled/);
+  await shot('03-teambuilder');
+  step('slot editor changed slot 4 to Clefable and saved');
 
   await page.goto(`${BASE}?seed=${SEED}#/region/shinobi`);
   await page.waitForSelector('[data-gym="prankster"]');
@@ -154,6 +168,23 @@ try {
   await page.waitForSelector('[data-gym="avenger"]');
   assert.equal(await page.$eval('[data-gym="avenger"]', b => b.disabled), false, 'second gym unlocked by the badge');
   step('badge persisted after reload and unlocked the next gym');
+
+  // Asset provider "local": sprites and audio are requested from public/assets/ over http (404s are fine here).
+  const assetReqs = [];
+  const onReq = r => { if (r.url().includes('/assets/')) assetReqs.push(new URL(r.url()).pathname); };
+  page.on('request', onReq);
+  await page.goto(`${BASE}?assets=local&seed=${SEED}#/region/shinobi`);
+  await page.waitForSelector('[data-gym="prankster"]');
+  await page.click('[data-gym="prankster"]');
+  await page.waitForSelector('[data-lead]');
+  await page.click('[data-lead="Kyogre"]');
+  await page.waitForSelector('.mv:not([disabled])', { timeout: 60000 });
+  await page.click('.mv:not([disabled])');
+  await page.waitForFunction(() => __battle.turn >= 2, { timeout: 60000 });
+  page.off('request', onReq);
+  assert.ok(assetReqs.some(u => u.startsWith('/assets/sprites/')), `sprite requests: ${assetReqs.slice(0, 5)}`);
+  assert.ok(assetReqs.some(u => u.startsWith('/assets/audio/')), `audio requests: ${assetReqs.filter(u => u.includes('audio'))}`);
+  step(`local provider requested ${assetReqs.length} assets, e.g. ${assetReqs.find(u => u.includes('sprites'))}, ${assetReqs.find(u => u.includes('audio'))}`);
 
   // Responsive: phone-sized viewport.
   await page.setViewport({ width: 390, height: 844, isMobile: true });

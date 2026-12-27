@@ -1,6 +1,6 @@
 {
   "id": "justice",
-  "name": "Watchtower Circuit",
+  "name": "Sentinel City Circuit",
   "inspiredBy": "DC Comics",
   "color": "#341f97",
   "backdrop": "bg-space.jpg",
@@ -12,7 +12,7 @@
     {
       "id": "darkknight",
       "leader": "Bruno",
-      "title": "The Dark Knight of the City",
+      "title": "The Night Detective",
       "badge": "Cowl Badge",
       "level": 70,
       "intro": "I prepared a counter for every team you own.",
@@ -24,21 +24,21 @@
     {
       "id": "amazon",
       "leader": "Thera",
-      "title": "The Amazon Princess",
+      "title": "The Island Warrior",
       "badge": "Lasso Badge",
       "level": 75,
       "requires": [
         "darkknight"
       ],
       "intro": "Fight with honour, and I will answer with all I have.",
-      "win": "You fought with truth. The badge is yours.",
+      "win": "You fought with honour. The badge is yours.",
       "lose": "Rise, and try again.",
       "team": "teams/justice/amazon.txt"
     },
     {
       "id": "steel",
       "leader": "Calder",
-      "title": "The Man of Steel",
+      "title": "The Invulnerable Guardian",
       "badge": "Hope Badge",
       "level": 80,
       "requires": [

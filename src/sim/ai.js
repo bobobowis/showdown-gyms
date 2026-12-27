@@ -73,5 +73,6 @@ export function chooseAction(battle, request) {
     const alt = bench.map(({ p, i }) => ({ i, m: matchup(p, foe) })).sort((a, b) => b.m - a.m)[0];
     if (here < 0 && alt.m > here + 60 && rand(battle) < 0.5) return `switch ${alt.i + 1}`;
   }
-  return options[0]?.choice ?? 'move 1';
+  const pick = options[0]?.choice ?? 'move 1';
+  return request.active[0].canMegaEvo ? `${pick} mega` : pick;
 }
