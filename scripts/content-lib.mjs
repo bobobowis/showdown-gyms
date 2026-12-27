@@ -112,7 +112,7 @@ export function writeBuild(content, outFile = OUT_FILE) {
 
 /**
  * Writes `next` to content/ as a diff against what is on disk: changed region files and team files are written,
- * regions and team files that are no longer referenced are removed. Call only after compile(next) had no problems.
+ * removed regions and the team files of removed gyms are deleted; unreferenced team files nobody used are kept. Call only after compile(next) had no problems.
  */
 export function writeContent(next, dir = CONTENT_DIR) {
   const prev = readContent(dir);
@@ -129,8 +129,10 @@ export function writeContent(next, dir = CONTENT_DIR) {
     if (!used.has(rel)) continue;
     if (prev.teams[rel] !== text) { writeAtomic(`${dir}/${rel}`, text); changed.push(rel); }
   }
+  // Delete only team files that a region used to reference (removed gyms/regions); hand-made orphans stay.
+  const prevUsed = new Set(prev.regions.flatMap(r => (r.data.gyms || []).map(g => path.posix.normalize(g.team || ''))));
   for (const rel of Object.keys(prev.teams)) {
-    if (used.has(rel)) continue;
+    if (used.has(rel) || !prevUsed.has(rel)) continue;
     fs.rmSync(`${dir}/${rel}`);
     changed.push(`-${rel}`);
     const d = path.dirname(`${dir}/${rel}`);

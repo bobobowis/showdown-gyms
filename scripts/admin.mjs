@@ -73,8 +73,9 @@ export function createStore({ contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDi
 
   return {
     list() {
-      const s = load();
+      const s = readContent(contentDir); // unreadable region files are listed as problems, not fatal
       return {
+        problems: s.parseErrors,
         regions: sortRegions(s.regions.map(r => r.data)).map(r => ({
           ...r, gyms: r.gyms.map(g => ({ ...g, teamText: s.teams[g.team] ?? '' })),
         })),
@@ -99,7 +100,7 @@ export function createStore({ contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDi
         const text = String(g.teamText ?? '');
         const t = checkTeam(text);
         if (!t.ok) teamProblems[g.id] = t.problems;
-        teams[teamPath(id, g.id)] = text.replace(/\r\n/g, '\n').replace(/\s*$/, '\n');
+        teams[teamPath(id, g.id)] = text.replace(/\r\n/g, '\n').trimEnd() + '\n';
       });
       const prevOrder = idx >= 0 ? s.regions[idx].data.order : undefined;
       const maxOrder = Math.max(-1, ...s.regions.map(r => (Number.isInteger(r.data.order) ? r.data.order : -1)));
@@ -129,7 +130,7 @@ export function createStore({ contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDi
     saveStarter(text) {
       const t = checkTeam(String(text ?? ''));
       if (!t.ok) throw new HttpError(422, 'not saved: fix the problems below', { problems: t.problems });
-      return commit({ ...load(), starterTeam: String(text).replace(/\r\n/g, '\n').replace(/\s*$/, '\n') });
+      return commit({ ...load(), starterTeam: String(text).replace(/\r\n/g, '\n').trimEnd() + '\n' });
     },
     rebuild() {
       const { problems, content } = compile(load(), { fxDir });
@@ -224,8 +225,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (process.env.OUT_FILE) opts.outFile = path.resolve(process.env.OUT_FILE);
   if (!fs.existsSync(`${ROOT}/public/build/main.js`)) console.warn('public/build/main.js missing: run npm run build so the game can load');
   const { server, store } = createAdminServer(opts);
-  const problems = store.rebuild();
-  if (problems.length) console.warn(`content has ${problems.length} problem(s); the admin shows them on save:\n  ${problems.join('\n  ')}`);
+  let problems;
+  try { problems = store.rebuild(); } catch (e) { problems = e.extra?.problems || [e.message]; }
+  if (problems.length) console.warn(`content has ${problems.length} problem(s); fix them before saving (the admin lists them):\n  ${problems.join('\n  ')}`);
   server.listen(port, '127.0.0.1', () => {
     const { port: p } = server.address();
     console.log(`admin: http://127.0.0.1:${p}/admin  game: http://127.0.0.1:${p}/  (local only; edits content/)`);

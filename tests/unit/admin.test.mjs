@@ -215,3 +215,19 @@ test('static build output has no admin', () => {
   const leaks = files.filter(f => /admin/i.test(path.relative(ROOT, f)) || (/\.(html|js)$/.test(f) && !f.includes(`${path.sep}ps${path.sep}`) && /\/api\/regions|scripts\/admin/.test(fs.readFileSync(f, 'utf8'))));
   assert.deepEqual(leaks, []);
 });
+
+test('saves keep team files no region ever referenced (hand-made drafts)', () => {
+  fs.writeFileSync(`${dir}/teams/shinobi/draft.txt`, GOOD_TEAM);
+  store.reorderRegions(store.list().regions.map(r => r.id).reverse());
+  store.saveRegion('shinobi', region('shinobi'));
+  assert.equal(fs.readFileSync(`${dir}/teams/shinobi/draft.txt`, 'utf8'), GOOD_TEAM);
+});
+
+test('a malformed region file is listed as a problem and blocks saves, without crashing', () => {
+  fs.writeFileSync(`${dir}/regions/broken.json`, '{ "id": "broken", }');
+  const listed = store.list();
+  assert.match(listed.problems.join(), /regions\/broken\.json/);
+  assert.ok(listed.regions.some(r => r.id === 'shinobi'));
+  assert.throws(() => store.saveRegion('shinobi', region('shinobi')), e => e.status === 500);
+  assert.throws(() => store.rebuild(), e => /broken\.json/.test(e.extra.problems.join()));
+});
