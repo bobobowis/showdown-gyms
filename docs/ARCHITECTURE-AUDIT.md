@@ -64,8 +64,10 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 1. **Upstream pinning.** `upstream.json` holds both SHAs. `npm run upstream` clones them into `vendor/`
    (gitignored), builds the server and runs the client's own build. `npm run build` copies the renderer outputs
    into `public/ps/` and bundles the sim from `vendor/pokemon-showdown/dist`. Upgrading = bump SHAs and rebuild.
-2. **Mechanics and data.** Stock sim and stock dex: no Pokédex override, no custom moves. Battles use a custom
-   format entry built only from upstream rules (`Standard NatDex`-style clauses on gen 9 mod).
+2. **Mechanics and data.** Stock sim and stock dex: no Pokédex override, no custom moves. Battles use one format,
+   `[Gen 9] Multiverse Gym` = upstream `Standard NatDex` (includes Team Preview, Species/Sleep/OHKO/Evasion
+   clauses), registered through the sim's own `config/custom-formats` hook. The worker bundles the stock data plus the
+   generation and side-game mods the National Dex validator reads (gen1-8, BDSP, Legends, Let's Go).
 3. **Renderer.** Upstream `Battle` draws the field, sprites, HP bars, animations and battle text. Our UI owns
    only the controls (move/switch buttons from the sim `|request|`), enabled once the renderer reaches the queue
    end. That keeps events sequential.
@@ -89,6 +91,7 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 |---|---|---|---|
 | Pokémon sprites and cries in the repo | Not bundled | Nintendo/Game Freak artwork; not in either upstream repo | Provider config; `local` takes authorised files |
 | Character names, portraits and dialogue from Naruto, Dragon Ball, Marvel, One Piece, DC | Not authored by the agent | Third-party trademarks and characters | Five regions themed on those universes with archetype trainers ("The Copy Ninja", "Saiyan Prince"-style titles). Text only, all in `content/`, so a local pack can rename them |
+| Trainer names | Original | Leader names that matched franchise characters were replaced; titles are descriptive homages | `content/` can be changed locally |
 | Upstream TeamEditor | Deferred | Coupled to the full client app (see §2) | Own form plus Showdown import/export |
 | Trainer avatars | `none` | Upstream trainer sprites are served remotely, not in the repo | Renderer default; provider-driven when configured |
 
@@ -103,3 +106,16 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 | Events render sequentially | e2e: the renderer turn counter and log length grow across samples, never all at once |
 | Win → persistent badge | e2e with a fixed battle seed: win, reload, badge still shown |
 | Screenshots | e2e writes region, teambuilder, battle, result and after-reload PNGs to `artifacts/` |
+
+## 6. Implementation notes (2026-12-27)
+
+- Verified gates: `npm run test:unit` (stock dex, import/export round trip, validator errors, content legality,
+  level rules, all 15 gym battles played to the end on the sim) and `npm run test:e2e` (import, invalid import,
+  challenge, renderer species/moves, sequential rendering, win, badge after reload, next gym unlocked, phone layout).
+- Browser adaptation of the sim is in `build.mjs`: static data tables in place of dynamic `require`, a small
+  `path` shim, `util.isDeepStrictEqual`, and `__dirname`. Each patch must match or the build stops.
+- Gym level: the player's sets are capped at the gym level; leader sets use their own `Level:` line, else the gym level.
+- The sim sends `|request|` before the log of the turn it belongs to, so the controls appear only once the renderer
+  reaches the end of its queue.
+- Not done: Z-moves and Dynamax buttons (mega and Tera are supported), double battles, upstream move tooltips on
+  the controls (the renderer's own tooltips work on the field).

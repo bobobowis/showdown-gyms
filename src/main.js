@@ -275,7 +275,8 @@ function startBattle(gym) {
 function fitBattle() {
   const el = app.querySelector('.battle');
   if (!el) return;
-  const w = el.parentElement.clientWidth;
+  const style = getComputedStyle(app);
+  const w = app.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   el.style.zoom = w < 640 ? (w / 640).toFixed(3) : '';
 }
 addEventListener('resize', fitBattle);

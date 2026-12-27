@@ -70,6 +70,13 @@ async function playOut(leaderText, level, seed) {
   return { log, battle: bs.battle };
 }
 
+test('gym levels: player capped, leader uses its Level line or the gym level', () => {
+  const unpack = packed => Teams.unpack(packed).map(s => s.level);
+  const t = core.battleTeams(starter, 'Pikachu @ Light Ball\nAbility: Static\nLevel: 30\nEVs: 252 Atk\n- Thunderbolt\n\nRaichu\nAbility: Static\nEVs: 252 SpA\n- Thunderbolt', 45);
+  assert.deepEqual(unpack(t.p1), [45, 45, 45, 45, 45, 45]);
+  assert.deepEqual(unpack(t.p2), [30, 45]);
+});
+
 test('every gym battle runs to completion on the upstream sim with the leader AI', async () => {
   const content = JSON.parse(fs.readFileSync('public/build/content.json', 'utf8'));
   for (const g of content.regions.flatMap(r => r.gyms)) {
@@ -77,6 +84,7 @@ test('every gym battle runs to completion on the upstream sim with the leader AI
     assert.ok(battle.ended, `${g.id} ended`);
     assert.match(log, /\|turn\|1\b/, `${g.id} played turns:\n${log.slice(-600)}`);
     assert.ok(!/\|error\|/.test(log), `${g.id} had no rejected choices`);
-    assert.ok(battle.p1.pokemon.every(p => p.level <= g.level), `${g.id} player capped at L${g.level}`);
+    assert.ok(battle.p1.pokemon.every(p => p.level === g.level), `${g.id} player capped at L${g.level}`);
+    assert.ok(battle.p2.pokemon.every(p => p.level === g.level), `${g.id} leader at L${g.level}`);
   }
 });

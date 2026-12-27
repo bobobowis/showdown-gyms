@@ -43,7 +43,7 @@ for (const file of fs.readdirSync(`${dir}/regions`).filter(f => f.endsWith('.jso
     if (!teamPath.startsWith(dir + path.sep) || !fs.existsSync(teamPath)) { fail(gw, `team file ${g.team} not found`); return null; }
     const teamText = fs.readFileSync(teamPath, 'utf8');
     const t = checkTeam(teamText, `${gw} (${g.team})`, g.level);
-    return { ...g, boss: !!g.boss, teamText: t.exported || teamText, species: t.species || [] };
+    return { ...g, boss: !!g.boss, teamText, species: t.species || [] };
   });
   regions.push({ ...r, gyms: gyms.filter(Boolean) });
 }

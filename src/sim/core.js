@@ -21,19 +21,23 @@ export function createCore({ Dex, Teams, TeamValidator }) {
     };
   }
 
-  /** Gym level cap: the player's sets are capped at the gym level; leader sets default to it. */
-  function atLevel(sets, level, { cap }) {
-    return sets.map(s => ({ ...s, level: cap ? Math.min(s.level || 100, level) : (s.level || level) }));
+  /** Explicit "Level: N" per set in Showdown export text (Teams.import fills in 100 when it is missing). */
+  function explicitLevels(text) {
+    const blocks = String(text).split(/\r?\n\s*\r?\n/).filter(b => b.trim());
+    return blocks.map(b => +(/^\s*Level:\s*(\d+)/mi.exec(b)?.[1]) || null);
   }
 
+  /** Gym levels: the player's sets are capped at the gym level; a leader set uses its Level line, else the gym level. */
   function battleTeams(playerText, leaderText, level) {
     const p1 = importTeam(playerText);
     if (!p1.ok) throw new Error('player team invalid: ' + p1.problems.join('; '));
     const p2 = importTeam(leaderText);
     if (!p2.ok) throw new Error('leader team invalid: ' + p2.problems.join('; '));
+    const p1lv = explicitLevels(playerText), p2lv = explicitLevels(leaderText);
+    const own = (lv, i, n) => (lv.length === n ? lv[i] : null);
     return {
-      p1: Teams.pack(atLevel(p1.sets, level, { cap: true })),
-      p2: Teams.pack(atLevel(p2.sets, level, { cap: false })),
+      p1: Teams.pack(p1.sets.map((s, i) => ({ ...s, level: Math.min(own(p1lv, i, p1.sets.length) || 100, level) }))),
+      p2: Teams.pack(p2.sets.map((s, i) => ({ ...s, level: own(p2lv, i, p2.sets.length) || level }))),
     };
   }
 

@@ -25,10 +25,12 @@ textarea { width: 100%; min-height: 260px; font: 13px/1.4 ui-monospace, Menlo, m
 .badge.won { color: #fff; background: var(--c); border-color: var(--c); font-weight: 600; }
 .problems { color: var(--bad); margin: 8px 0; padding-left: 18px; }
 .ok { color: var(--ok); }
-.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
 .slot { border: 1px solid var(--line); padding: 10px; display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; font-size: 13px; }
 .slot input, .slot select { width: 100%; padding: 4px 6px; }
-.slot .evs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.slot .evs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+.slot .evs input { padding: 4px 2px; text-align: center; font-size: 12px; -moz-appearance: textfield; }
+.slot .evs input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* Battle: upstream renderer frame is 640x360; scale down on narrow screens. */
 .battle-area { display: grid; grid-template-columns: 640px 1fr; gap: 10px; align-items: start; }
 .battle-area .battle { position: relative; width: 640px; height: 360px; overflow: hidden; background: #cfd6e3; --bd: none; }
@@ -42,6 +44,11 @@ textarea { width: 100%; min-height: 260px; font: 13px/1.4 ui-monospace, Menlo, m
 .result.win { border-color: var(--ok); } .result.lose { border-color: var(--bad); }
 .foot { max-width: 1040px; margin: 10px auto 30px; padding: 0 16px; color: var(--muted); font-size: 12px; }
 @media (max-width: 1000px) {
-  .battle-area { grid-template-columns: 1fr; }
+  .battle-area { grid-template-columns: minmax(0, 1fr); }
   .battle-area .battle-log { height: 180px; }
+}
+@media (max-width: 600px) {
+  #app { padding: 10px; }
+  h1 { font-size: 18px; }
+  .slots, .regions { grid-template-columns: minmax(0, 1fr); }
 }
