@@ -121,8 +121,8 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 - Gym level: the player's sets are capped at the gym level; leader sets use their own `Level:` line, else the gym level.
 - The sim sends `|request|` before the log of the turn it belongs to, so the controls appear only once the renderer
   reaches the end of its queue.
-- Not done: Z-moves and Dynamax buttons (mega and Tera are supported), double battles, upstream move tooltips on
-  the controls (the renderer's own tooltips work on the field).
+- Not done: Z-moves and Dynamax buttons (mega and Tera are supported), double battles. Move and switch buttons use
+  the renderer's upstream tooltips (added 2026-12-27) and show a type "energy" orb drawn here, not card artwork.
 
 ## 7. Upstream teambuilder (2026-12-27)
 

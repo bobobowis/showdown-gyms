@@ -158,6 +158,12 @@ try {
       assert.ok(shown.statbars.some(s => s.startsWith('Kyogre')), `renderer shows Kyogre: ${shown.statbars}`);
       assert.ok(shown.statbars.some(s => s.startsWith(shown.foe)), `renderer shows the foe ${shown.foe}`);
       assert.deepEqual(shown.moves, TEAM_MOVES.Kyogre);
+      assert.equal(await page.$$eval('.mv .energy', els => els.length), 4, 'every move shows its type energy orb');
+      // Upstream move tooltip on our buttons, as in Showdown: hover Thunder.
+      await page.hover('.mv[data-move="Thunder"]');
+      await page.waitForFunction(() => /Thunder[\s\S]*Base power[\s\S]*Accuracy/i.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
+      await shot('06b-move-tooltip');
+      await page.mouse.move(0, 0);
       checkedDisplay = true;
       step(`renderer shows ${shown.statbars.join(' vs ')}; moves ${shown.moves.join(', ')}`);
     }
