@@ -42,6 +42,8 @@ function applyAssets(a = {}) {
     const sound = document.createElement('audio');
     sound.src = root + url;
     sound.volume = this.effectVolume / 100;
+    const play = sound.play.bind(sound);
+    sound.play = () => play().catch(() => {}); // a missing or blocked file must not surface as a page error
     this.soundCache[url] = sound;
     return sound;
   };
@@ -117,7 +119,7 @@ function renderHome() {
     <h2>Badge case</h2>
     <div class="badges panel">${ALL_GYMS.map(g => `<span class="badge ${save.badges.includes(g.id) ? 'won' : ''}" style="--c:${h(g.region.color)}" data-badge="${h(g.id)}" title="${h(g.leader)}, ${h(g.title)}">${h(g.badge)}</span>`).join('')}</div>`;
   bindNav();
-  app.querySelector('#name').onchange = e => { save.name = e.target.value.trim().slice(0, 18) || 'Trainer'; store(); render(); };
+  app.querySelector('#name').onchange = e => { save.name = e.target.value.replace(/[|\r\n]/g, '').trim().slice(0, 18) || 'Trainer'; store(); render(); };
   app.querySelectorAll('[data-region]').forEach(b => b.onclick = () => go(`#/region/${b.dataset.region}`));
 }
 
@@ -171,12 +173,13 @@ function slotForm(set, i) {
 
 function readSlots(sets) {
   return [...app.querySelectorAll('.slot')].map(el => {
-    const set = { ...sets[+el.dataset.slot] };
+    const before = sets[+el.dataset.slot] || {};
+    const set = { ...before };
     const f = n => el.querySelector(`[data-f="${n}"]`).value.trim();
     Object.assign(set, { species: f('species'), item: f('item'), ability: f('ability'), nature: f('nature'), level: +f('level') || 100 });
     set.moves = [...el.querySelectorAll('[data-f="move"]')].map(i => i.value.trim()).filter(Boolean);
     set.evs = Object.fromEntries(STATS.map(s => [s, +el.querySelector(`[data-ev="${s}"]`).value || 0]));
-    if (set.name === set.species || !set.name) delete set.name;
+    if (!set.name || set.name === set.species || set.species !== before.species) delete set.name;
     return set;
   }).filter(s => s.species);
 }
@@ -203,12 +206,16 @@ async function renderTeam() {
         ${datalists()}
       </section>`;
     bindNav();
-    const commit = async (r, okMsg) => {
-      current = r;
+    const commit = async (r, okMsg, typed) => {
+      if (r.type === 'error') r = { ok: false, problems: [`Engine error: ${r.message}`] };
+      current = { ...r, exported: r.ok ? r.exported : (typed ?? r.exported), sets: r.sets || current.sets };
       if (r.ok) { Object.assign(save, { team: r.exported, species: r.species }); store(); }
       draw(r.ok ? `<span class="ok" data-testid="saved">✔ ${h(okMsg)}: ${r.species.map(h).join(', ')}</span>` : '<span class="problems">Not saved: fix the problems below.</span>');
     };
-    app.querySelector('#import').onclick = async () => commit(await validateText(app.querySelector('#team-text').value), 'Team saved');
+    app.querySelector('#import').onclick = async () => {
+      const typed = app.querySelector('#team-text').value;
+      commit(await validateText(typed), 'Team saved', typed);
+    };
     app.querySelector('#starter').onclick = async () => commit(await validateText(content.starterTeam), 'Starter team loaded');
     app.querySelector('#apply').onclick = async () => commit(await ask({ type: 'fromSets', sets: readSlots(current.sets || []) }), 'Slots saved');
     app.querySelector('#add').onclick = () => { current = { ...current, sets: [...readSlots(current.sets || []), { species: '', moves: [], evs: {} }] }; draw(); };
@@ -259,6 +266,8 @@ function startBattle(gym) {
       if (data.winner === 'p1' && !save.badges.includes(gym.id)) save.badges.push(gym.id);
       save.records[gym.id] = { result: data.winner === 'p1' ? 'win' : 'loss', turns: data.turns, at: new Date().toISOString() };
       store();
+      const count = document.querySelector('[data-testid="badge-count"]');
+      if (count) count.textContent = badgeCount();
       drawResult(st);
     } else if (data.type === 'error') {
       document.getElementById('controls').innerHTML = `<span class="problems">Engine error: ${h(data.message)}</span>`;

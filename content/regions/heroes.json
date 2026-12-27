@@ -12,7 +12,7 @@
     {
       "id": "webslinger",
       "leader": "Peyton",
-      "title": "The Web-Slinger",
+      "title": "The Rooftop Acrobat",
       "badge": "Web Badge",
       "level": 55,
       "intro": "Swinging in from the rooftops. Ready when you are!",
@@ -24,7 +24,7 @@
     {
       "id": "armored",
       "leader": "Ada",
-      "title": "The Armored Genius",
+      "title": "The Gadget Engineer",
       "badge": "Reactor Badge",
       "level": 60,
       "requires": [
@@ -38,15 +38,15 @@
     {
       "id": "thunder",
       "leader": "Brann",
-      "title": "The God of Thunder",
+      "title": "The Storm King",
       "badge": "Hammer Badge",
       "level": 65,
       "requires": [
         "armored"
       ],
       "boss": true,
-      "intro": "Mortal! You stand before the storm itself!",
-      "win": "Well fought, mortal. Take this badge with honour!",
+      "intro": "You stand before the storm itself!",
+      "win": "Well fought. Take this badge with honour!",
       "lose": "Bring me another challenger!",
       "team": "teams/heroes/thunder.txt"
     }

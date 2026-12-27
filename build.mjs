@@ -93,6 +93,9 @@ for (const f of ['lib/jquery-1.11.0.min.js', 'lib/html-sanitizer-minified.js', '
 for (const f of ['pokedex.js', 'moves.js', 'abilities.js', 'items.js', 'graphics.js', 'typechart.js']) copy(`data/${f}`);
 for (const f of ['battle.css', 'battle-log.css']) copy(`style/${f}`);
 copy('fx');
+fs.copyFileSync(`${CLIENT}/../LICENSE`, `${out}/LICENSE-client.txt`);
+fs.copyFileSync(`${SERVER}/LICENSE`, `${out}/LICENSE-server.txt`);
+fs.copyFileSync('LICENSE', 'public/LICENSE.txt');
 const pins = JSON.parse(fs.readFileSync('upstream.json', 'utf8'));
 fs.writeFileSync(`${out}/UPSTREAM.json`, JSON.stringify(pins, null, 1) + '\n');
 console.log(`renderer copied to ${out}/ (client ${pins.client.sha.slice(0, 9)}, server ${pins.server.sha.slice(0, 9)})`);

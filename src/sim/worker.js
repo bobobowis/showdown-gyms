@@ -49,6 +49,8 @@ self.onmessage = ({ data }) => {
       postMessage({ type: "validated", id: data.id, ok: r.ok, problems: r.problems, exported: r.exported, species: r.species, sets: r.sets });
     } else if (data.type === 'start') {
       const teams = core.battleTeams(data.playerTeam, data.leaderTeam, data.level);
+      const clean = n => String(n).replace(/[|\r\n]/g, '').slice(0, 40) || 'Trainer';
+      data.playerName = clean(data.playerName); data.leaderName = clean(data.leaderName);
       battleStream = new BattleStream();
       streams = getPlayerStreams(battleStream);
       pumpPlayer(streams.p1);

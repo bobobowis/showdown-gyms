@@ -1,6 +1,6 @@
 {
   "id": "pirates",
-  "name": "Grand Line Circuit",
+  "name": "Open Sea Circuit",
   "inspiredBy": "One Piece",
   "color": "#2e86de",
   "backdrop": "bg-beach.png",
@@ -24,30 +24,30 @@
     {
       "id": "swordsman",
       "leader": "Jubei",
-      "title": "The Three-Sword Swordsman",
+      "title": "The Wandering Swordsman",
       "badge": "Blade Badge",
       "level": 60,
       "requires": [
         "navigator"
       ],
-      "intro": "Three blades, one goal. Draw.",
-      "win": "I got lost again... and lost the fight. Take it.",
-      "lose": "Nothing happened.",
+      "intro": "One blade, one goal. Draw.",
+      "win": "A fine duel. The badge is yours.",
+      "lose": "Sheathe your doubts and come back.",
       "team": "teams/pirates/swordsman.txt"
     },
     {
       "id": "rubbercaptain",
       "leader": "Lucas",
-      "title": "The Rubber Captain",
+      "title": "The Carefree Captain",
       "badge": "Straw Badge",
       "level": 65,
       "requires": [
         "swordsman"
       ],
       "boss": true,
-      "intro": "Adventure time! Let's go, crew!",
+      "intro": "Adventure awaits! Let's go, crew!",
       "win": "You're strong! Wanna join my crew?",
-      "lose": "Now I want meat!",
+      "lose": "Back to the open sea!",
       "team": "teams/pirates/rubbercaptain.txt"
     }
   ]

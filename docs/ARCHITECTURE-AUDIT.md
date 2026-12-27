@@ -90,8 +90,8 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 | Item | Status | Why | What ships instead |
 |---|---|---|---|
 | Pokémon sprites and cries in the repo | Not bundled | Nintendo/Game Freak artwork; not in either upstream repo | Provider config; `local` takes authorised files |
-| Character names, portraits and dialogue from Naruto, Dragon Ball, Marvel, One Piece, DC | Not authored by the agent | Third-party trademarks and characters | Five regions themed on those universes with archetype trainers ("The Copy Ninja", "Saiyan Prince"-style titles). Text only, all in `content/`, so a local pack can rename them |
-| Trainer names | Original | Leader names that matched franchise characters were replaced; titles are descriptive homages | `content/` can be changed locally |
+| Character names, portraits and dialogue from Naruto, Dragon Ball, Marvel, One Piece, DC | Not authored by the agent | Third-party trademarks and characters | Five regions themed on those universes (`inspiredBy` is the only franchise reference) with original leaders and descriptive titles ("The Mimic Ninja", "The Storm King"). Text only, all in `content/`, so a local pack can change them |
+| Trainer names, titles, region names, lines | Original | Names, epithets, place names and catchphrases from those works were replaced with original wording | `content/` can be changed locally |
 | Upstream TeamEditor | Deferred | Coupled to the full client app (see §2) | Own form plus Showdown import/export |
 | Trainer avatars | `none` | Upstream trainer sprites are served remotely, not in the repo | Renderer default; provider-driven when configured |
 
@@ -110,8 +110,10 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 ## 6. Implementation notes (2026-12-27)
 
 - Verified gates: `npm run test:unit` (stock dex, import/export round trip, validator errors, content legality,
-  level rules, all 15 gym battles played to the end on the sim) and `npm run test:e2e` (import, invalid import,
-  challenge, renderer species/moves, sequential rendering, win, badge after reload, next gym unlocked, phone layout).
+  level rules, all 15 gym battles played to the end on the sim), `tests/worker-parity.mjs` (the browser worker and the
+  Node sim agree on 1,535 validations: every content team plus one set per species) and `tests/e2e.mjs` (import,
+  invalid import, slot editor, challenge, renderer species/moves, sequential rendering, win, badge after reload, next
+  gym unlocked, `local` asset provider requests, phone layout). Screenshots: `docs/screenshots/`.
 - Browser adaptation of the sim is in `build.mjs`: static data tables in place of dynamic `require`, a small
   `path` shim, `util.isDeepStrictEqual`, and `__dirname`. Each patch must match or the build stops.
 - Gym level: the player's sets are capped at the gym level; leader sets use their own `Level:` line, else the gym level.
