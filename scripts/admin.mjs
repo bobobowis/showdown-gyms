@@ -1,0 +1,233 @@
+// Local content editor: `npm run admin` → http://127.0.0.1:4813/admin (PORT= to change).
+// Serves the game from public/ and an /admin UI (admin/, never copied into public/, so the static deploy has no
+// admin) plus a JSON API that edits content/regions/*.json, content/teams/**.txt and content/starter-team.txt.
+// Every save rebuilds the whole content in memory, checks it like `npm run content` (schema + upstream
+// TeamValidator) and writes files only when there are no problems, then rewrites public/build/content.json.
+// Binds to 127.0.0.1 only and refuses requests whose Host or Origin is not this server.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  ROOT, CONTENT_DIR, OUT_FILE, FX_DIR, ID, readContent, compile, writeContent, writeBuild, checkTeam, backdrops,
+  teamPath, sortRegions,
+} from './content-lib.mjs';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webp': 'image/webp',
+};
+const MAX_BODY = 2 * 1024 * 1024;
+const REGION_FIELDS = ['id', 'name', 'inspiredBy', 'color', 'backdrop', 'requires', 'blurb']; // order is set by the server only
+const GYM_FIELDS = ['id', 'leader', 'title', 'badge', 'level', 'requires', 'boss', 'intro', 'win', 'lose'];
+
+class HttpError extends Error {
+  constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
+}
+
+/** Object with `next`'s values, keys in `prev`'s order first (so unchanged files stay byte-identical), then `canonical`. */
+function keyOrder(prev, next, canonical) {
+  const out = {};
+  for (const k of [...Object.keys(prev || {}), ...canonical]) if (next[k] !== undefined && !(k in out)) out[k] = next[k];
+  return out;
+}
+
+/** Keeps the known fields of a region from the UI; team paths come from ids, order only from the server. */
+function cleanRegion(input, order, prev) {
+  const next = {};
+  for (const k of REGION_FIELDS) if (input[k] !== undefined) next[k] = input[k];
+  if (order !== undefined) next.order = order;
+  if (next.requires) next.requires = { badges: input.requires.badges };
+  next.gyms = (input.gyms || []).map(g => {
+    const gym = {};
+    for (const k of GYM_FIELDS) if (g[k] !== undefined) gym[k] = g[k];
+    if (!gym.boss) delete gym.boss;
+    gym.team = teamPath(input.id, g.id);
+    return keyOrder(prev?.gyms?.find(p => p.id === g.id), gym, [...GYM_FIELDS, 'team']);
+  });
+  return keyOrder(prev, next, ['id', 'order', ...REGION_FIELDS.slice(1), 'gyms']);
+}
+
+/**
+ * Content operations on a directory. Each one builds the next state, compiles it and writes only if it is clean.
+ * Returns { ok: true, changed } or throws HttpError(422) with { problems, teamProblems }.
+ */
+export function createStore({ contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDir = FX_DIR } = {}) {
+  const load = () => {
+    const s = readContent(contentDir);
+    if (s.parseErrors.length) throw new HttpError(500, 'content has unreadable files', { problems: s.parseErrors });
+    return s;
+  };
+  function commit(next, teamProblems = {}) {
+    const { problems, content } = compile(next, { fxDir });
+    if (problems.length || Object.keys(teamProblems).length) {
+      throw new HttpError(422, 'not saved: fix the problems below', { problems, teamProblems });
+    }
+    const changed = writeContent(next, contentDir);
+    writeBuild(content, outFile);
+    return { ok: true, changed };
+  }
+  const requireId = (id, what) => { if (typeof id !== 'string' || !ID.test(id)) throw new HttpError(400, `${what} id must match [a-z0-9-]+`); };
+
+  return {
+    list() {
+      const s = load();
+      return {
+        regions: sortRegions(s.regions.map(r => r.data)).map(r => ({
+          ...r, gyms: r.gyms.map(g => ({ ...g, teamText: s.teams[g.team] ?? '' })),
+        })),
+        starterTeam: s.starterTeam,
+        backdrops: backdrops(fxDir),
+      };
+    },
+    validate(text) { return checkTeam(String(text ?? '')); },
+    /** Creates (create = true) or replaces a region with its gyms and their team texts (gym.teamText). */
+    saveRegion(id, input, { create = false } = {}) {
+      requireId(id, 'region');
+      if (!input || typeof input !== 'object' || input.id !== id) throw new HttpError(400, 'body.id must equal the region id in the URL');
+      if (!Array.isArray(input.gyms)) throw new HttpError(400, 'gyms must be an array');
+      const s = load();
+      const idx = s.regions.findIndex(r => r.data.id === id);
+      if (create && idx >= 0) throw new HttpError(409, `region ${id} already exists`);
+      if (!create && idx < 0) throw new HttpError(404, `region ${id} not found`);
+      const teamProblems = {};
+      const teams = { ...s.teams };
+      input.gyms.forEach((g, i) => {
+        requireId(g?.id, `gyms[${i}]`);
+        const text = String(g.teamText ?? '');
+        const t = checkTeam(text);
+        if (!t.ok) teamProblems[g.id] = t.problems;
+        teams[teamPath(id, g.id)] = text.replace(/\r\n/g, '\n').replace(/\s*$/, '\n');
+      });
+      const prevOrder = idx >= 0 ? s.regions[idx].data.order : undefined;
+      const maxOrder = Math.max(-1, ...s.regions.map(r => (Number.isInteger(r.data.order) ? r.data.order : -1)));
+      const anyOrder = s.regions.some(r => Number.isInteger(r.data.order));
+      const order = create ? (anyOrder ? maxOrder + 1 : undefined) : prevOrder;
+      const entry = { file: `${id}.json`, data: cleanRegion(input, order, idx >= 0 ? s.regions[idx].data : null) };
+      const regions = [...s.regions];
+      if (idx >= 0) regions[idx] = entry; else regions.push(entry);
+      return commit({ ...s, regions, teams }, teamProblems);
+    },
+    removeRegion(id) {
+      requireId(id, 'region');
+      const s = load();
+      if (!s.regions.some(r => r.data.id === id)) throw new HttpError(404, `region ${id} not found`);
+      return commit({ ...s, regions: s.regions.filter(r => r.data.id !== id) });
+    },
+    /** Sets the game order of all regions; ids must list every region once. */
+    reorderRegions(ids) {
+      const s = load();
+      const have = s.regions.map(r => r.data.id).sort();
+      if (!Array.isArray(ids) || JSON.stringify([...ids].sort()) !== JSON.stringify(have)) {
+        throw new HttpError(400, 'ids must list every region exactly once');
+      }
+      const regions = s.regions.map(r => ({ ...r, data: keyOrder(r.data, { ...r.data, order: ids.indexOf(r.data.id) }, ['id', 'order']) }));
+      return commit({ ...s, regions });
+    },
+    saveStarter(text) {
+      const t = checkTeam(String(text ?? ''));
+      if (!t.ok) throw new HttpError(422, 'not saved: fix the problems below', { problems: t.problems });
+      return commit({ ...load(), starterTeam: String(text).replace(/\r\n/g, '\n').replace(/\s*$/, '\n') });
+    },
+    rebuild() {
+      const { problems, content } = compile(load(), { fxDir });
+      if (!problems.length) writeBuild(content, outFile);
+      return problems;
+    },
+  };
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new HttpError(413, 'body too large')); req.destroy(); } else chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { reject(new HttpError(400, 'body must be JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+/** Resolves a URL path inside a directory, or null if it escapes it. */
+function inside(dir, urlPath) {
+  let decoded;
+  try { decoded = decodeURIComponent(urlPath); } catch { return null; }
+  const p = path.join(dir, path.normalize(decoded).replace(/^(\.\.(\/|\\|$))+/, ''));
+  return p === dir || p.startsWith(dir + path.sep) ? p : null;
+}
+
+export function createAdminServer({
+  contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDir = FX_DIR, publicDir = `${ROOT}/public`, adminDir = `${ROOT}/admin`,
+} = {}) {
+  const store = createStore({ contentDir, outFile, fxDir });
+  const json = (res, status, body) => {
+    res.writeHead(status, { 'content-type': MIME['.json'], 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  const file = (res, p) => {
+    if (!p || !fs.existsSync(p) || !fs.statSync(p).isFile()) { res.writeHead(404, { 'content-type': MIME['.txt'] }); return res.end('not found'); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+  };
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const port = server.address().port;
+      const allowed = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+      if (!allowed.has(req.headers.host)) throw new HttpError(403, 'admin is local-only: open it at http://127.0.0.1:' + port);
+      const url = new URL(req.url, `http://${req.headers.host}`);
+      const p = url.pathname;
+
+      if (p.startsWith('/api/')) {
+        const write = req.method !== 'GET';
+        if (write) {
+          const origin = req.headers.origin;
+          if (origin && !allowed.has(origin.replace(/^https?:\/\//, ''))) throw new HttpError(403, 'cross-origin write refused');
+          if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new HttpError(415, 'send application/json');
+        }
+        const body = write ? await readBody(req) : null;
+        const m = /^\/api\/regions\/([^/]+)$/.exec(p);
+        if (req.method === 'GET' && p === '/api/content') return json(res, 200, store.list());
+        if (req.method === 'POST' && p === '/api/validate') return json(res, 200, store.validate(body.text));
+        if (req.method === 'POST' && p === '/api/regions/order') return json(res, 200, store.reorderRegions(body.ids));
+        if (req.method === 'POST' && p === '/api/regions') return json(res, 201, store.saveRegion(body.id, body, { create: true }));
+        if (req.method === 'PUT' && m) return json(res, 200, store.saveRegion(decodeURIComponent(m[1]), body));
+        if (req.method === 'DELETE' && m) return json(res, 200, store.removeRegion(decodeURIComponent(m[1])));
+        if (req.method === 'PUT' && p === '/api/starter') return json(res, 200, store.saveStarter(body.text));
+        throw new HttpError(404, 'no such endpoint');
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method not allowed');
+      if (p === '/admin') { res.writeHead(302, { location: '/admin/' }); return res.end(); }
+      if (p.startsWith('/admin/')) return file(res, inside(adminDir, p.slice('/admin/'.length) || 'index.html'));
+      if (p === '/build/content.json') return file(res, outFile);
+      return file(res, inside(publicDir, p.endsWith('/') ? `${p}index.html` : p));
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      if (status === 500) console.error(e);
+      json(res, status, { ok: false, error: e.message, ...(e.extra || {}) });
+    }
+  });
+  return { server, store };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const port = Number(process.env.PORT || 4813);
+  const opts = {};
+  if (process.env.CONTENT_DIR) opts.contentDir = path.resolve(process.env.CONTENT_DIR);
+  if (process.env.OUT_FILE) opts.outFile = path.resolve(process.env.OUT_FILE);
+  if (!fs.existsSync(`${ROOT}/public/build/main.js`)) console.warn('public/build/main.js missing: run npm run build so the game can load');
+  const { server, store } = createAdminServer(opts);
+  const problems = store.rebuild();
+  if (problems.length) console.warn(`content has ${problems.length} problem(s); the admin shows them on save:\n  ${problems.join('\n  ')}`);
+  server.listen(port, '127.0.0.1', () => {
+    const { port: p } = server.address();
+    console.log(`admin: http://127.0.0.1:${p}/admin  game: http://127.0.0.1:${p}/  (local only; edits content/)`);
+  });
+}

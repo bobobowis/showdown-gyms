@@ -1,0 +1,141 @@
+// Content model shared by `npm run content` and the local admin server (scripts/admin.mjs).
+// readContent() loads content/ into memory, compile() checks it (schema + upstream TeamValidator) and returns the
+// game's content.json, writeContent() writes a checked state back to content/. Nothing is written when a check fails.
+import fs from 'node:fs';
+import path from 'node:path';
+import { core } from './sim-node.mjs';
+
+export const ROOT = path.resolve(import.meta.dirname, '..');
+export const CONTENT_DIR = `${ROOT}/content`;
+export const OUT_FILE = `${ROOT}/public/build/content.json`;
+export const FX_DIR = `${ROOT}/vendor/pokemon-showdown-client/play.pokemonshowdown.com/fx`;
+export const ID = /^[a-z0-9-]+$/;
+export const REGION_KEYS = ['id', 'name', 'inspiredBy', 'blurb', 'color', 'backdrop'];
+export const GYM_KEYS = ['id', 'leader', 'title', 'badge', 'intro', 'win', 'lose', 'team'];
+const COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Upstream battle backdrops a region can use (fx/bg-*.png|jpg). */
+export const backdrops = (fxDir = FX_DIR) => fs.existsSync(fxDir)
+  ? fs.readdirSync(fxDir).filter(f => /^bg-.*\.(png|jpe?g)$/.test(f)).sort() : [];
+
+/** Team file of a gym, derived from ids (never from user input). */
+export const teamPath = (regionId, gymId) => `teams/${regionId}/${gymId}.txt`;
+
+/** Game order: explicit `order` first (set by the admin's reorder), then badge requirement, then id. */
+export function sortRegions(regions) {
+  const o = r => (Number.isInteger(r.order) ? r.order : Infinity);
+  return [...regions].sort((a, b) => o(a) - o(b) || (a.requires?.badges ?? 0) - (b.requires?.badges ?? 0)
+    || String(a.id).localeCompare(String(b.id)));
+}
+
+/** Loads content/ into { regions: [{ file, data }], teams: { 'teams/x/y.txt': text }, starterTeam, parseErrors }. */
+export function readContent(dir = CONTENT_DIR) {
+  const regions = [], parseErrors = [], teams = {};
+  for (const file of fs.readdirSync(`${dir}/regions`).filter(f => f.endsWith('.json')).sort()) {
+    try { regions.push({ file, data: JSON.parse(fs.readFileSync(`${dir}/regions/${file}`, 'utf8')) }); }
+    catch (e) { parseErrors.push(`regions/${file}: ${e.message}`); }
+  }
+  const walk = rel => {
+    for (const e of fs.readdirSync(`${dir}/${rel}`, { withFileTypes: true })) {
+      const p = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.txt')) teams[p] = fs.readFileSync(`${dir}/${p}`, 'utf8');
+    }
+  };
+  if (fs.existsSync(`${dir}/teams`)) walk('teams');
+  return { regions, teams, starterTeam: fs.readFileSync(`${dir}/starter-team.txt`, 'utf8'), parseErrors };
+}
+
+/** Validates a team with the upstream TeamValidator in the game format. */
+export function checkTeam(text) {
+  const r = core.importTeam(text);
+  return { ok: r.ok, problems: r.problems, species: r.species || [] };
+}
+
+/** Checks a content state; returns { problems, content } where content is what the game loads. */
+export function compile(state, { fxDir = FX_DIR } = {}) {
+  const problems = [...(state.parseErrors || [])];
+  const fail = (where, msg) => problems.push(`${where}: ${msg}`);
+  const str = (o, k, where) => { if (typeof o[k] !== 'string' || !o[k].trim()) fail(where, `"${k}" must be a non-empty string`); };
+  const regions = [];
+  const gymIds = new Set(), regionIds = new Set();
+  for (const { file, data: r } of state.regions) {
+    const where = `regions/${file}`;
+    if (!r || typeof r !== 'object') { fail(where, 'must be an object'); continue; }
+    REGION_KEYS.forEach(k => str(r, k, where));
+    if (!ID.test(r.id || '')) fail(where, 'id must match [a-z0-9-]+');
+    else if (file !== `${r.id}.json`) fail(where, `file name must be ${r.id}.json`);
+    if (regionIds.has(r.id)) fail(where, 'region id must be unique');
+    regionIds.add(r.id);
+    if (r.color && !COLOR.test(r.color)) fail(where, 'color must be #rrggbb');
+    if (r.order !== undefined && !Number.isInteger(r.order)) fail(where, 'order must be an integer');
+    if (r.backdrop && !fs.existsSync(`${fxDir}/${path.basename(r.backdrop)}`)) fail(where, `backdrop ${r.backdrop} is not an upstream fx background`);
+    if (!Number.isInteger(r.requires?.badges) || r.requires.badges < 0) fail(where, 'requires.badges must be an integer >= 0');
+    if (!Array.isArray(r.gyms) || !r.gyms.length) { fail(where, 'gyms must be a non-empty array'); continue; }
+    const local = new Set();
+    const gyms = r.gyms.map((g, i) => {
+      const gw = `${where} gyms[${i}] ${g?.id || ''}`;
+      if (!g || typeof g !== 'object') { fail(gw, 'must be an object'); return null; }
+      GYM_KEYS.forEach(k => str(g, k, gw));
+      if (!ID.test(g.id || '')) fail(gw, 'id must match [a-z0-9-]+');
+      if (gymIds.has(g.id)) fail(gw, 'gym id must be unique across regions');
+      gymIds.add(g.id);
+      if (!(Number.isInteger(g.level) && g.level >= 1 && g.level <= 100)) fail(gw, 'level must be an integer 1-100');
+      if (!Array.isArray(g.requires)) fail(gw, 'requires must be an array of gym ids');
+      for (const req of g.requires || []) if (!local.has(req)) fail(gw, `requires "${req}", which is not an earlier gym of this region`);
+      local.add(g.id);
+      const teamText = state.teams[path.posix.normalize(g.team || '')];
+      if (!/^teams\//.test(g.team || '') || typeof teamText !== 'string') { fail(gw, `team file ${g.team} not found`); return null; }
+      const t = checkTeam(teamText);
+      t.problems.forEach(p => fail(`${gw} (${g.team})`, p));
+      return { ...g, boss: !!g.boss, teamText, species: t.species };
+    });
+    regions.push({ ...r, gyms: gyms.filter(Boolean) });
+  }
+  checkTeam(state.starterTeam).problems.forEach(p => fail('starter-team.txt', p));
+  return { problems, content: { format: core.format.name, regions: sortRegions(regions), starterTeam: state.starterTeam } };
+}
+
+const writeAtomic = (file, text) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+};
+
+export const regionJson = data => JSON.stringify(data, null, 2) + '\n';
+
+/** Writes a compiled content.json. */
+export function writeBuild(content, outFile = OUT_FILE) {
+  writeAtomic(outFile, JSON.stringify(content, null, 1));
+}
+
+/**
+ * Writes `next` to content/ as a diff against what is on disk: changed region files and team files are written,
+ * regions and team files that are no longer referenced are removed. Call only after compile(next) had no problems.
+ */
+export function writeContent(next, dir = CONTENT_DIR) {
+  const prev = readContent(dir);
+  const changed = [];
+  const keepRegions = new Set(next.regions.map(r => r.file));
+  for (const { file, data } of next.regions) {
+    const text = regionJson(data);
+    const p = `${dir}/regions/${file}`;
+    if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== text) { writeAtomic(p, text); changed.push(`regions/${file}`); }
+  }
+  for (const { file } of prev.regions) if (!keepRegions.has(file)) { fs.rmSync(`${dir}/regions/${file}`); changed.push(`-regions/${file}`); }
+  const used = new Set(next.regions.flatMap(r => r.data.gyms.map(g => path.posix.normalize(g.team))));
+  for (const [rel, text] of Object.entries(next.teams)) {
+    if (!used.has(rel)) continue;
+    if (prev.teams[rel] !== text) { writeAtomic(`${dir}/${rel}`, text); changed.push(rel); }
+  }
+  for (const rel of Object.keys(prev.teams)) {
+    if (used.has(rel)) continue;
+    fs.rmSync(`${dir}/${rel}`);
+    changed.push(`-${rel}`);
+    const d = path.dirname(`${dir}/${rel}`);
+    if (fs.existsSync(d) && !fs.readdirSync(d).length) fs.rmdirSync(d);
+  }
+  if (prev.starterTeam !== next.starterTeam) { writeAtomic(`${dir}/starter-team.txt`, next.starterTeam); changed.push('starter-team.txt'); }
+  return changed;
+}
