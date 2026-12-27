@@ -6,7 +6,7 @@
 #nav .item.on > button:first-child { border-color: var(--accent); background: #2c3a63; }
 #nav .mini { padding: 4px 8px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
-.fields label, .lines label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+.fields label, .lines label { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; font-size: 13px; color: var(--muted); }
 .fields input, .fields select, .lines input, .lines textarea { color: var(--text); }
 .fields .wide, .lines label { grid-column: 1 / -1; }
 .lines { display: grid; gap: 8px; margin-top: 10px; }
@@ -16,7 +16,7 @@ fieldset.gym-edit { border: 1px solid var(--line); border-left: 4px solid var(--
 fieldset.gym-edit legend { padding: 0 6px; font-weight: 600; }
 .reqs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
 .reqs label { flex-direction: row; align-items: center; color: var(--text); }
-.check { flex-direction: row !important; align-items: center; gap: 6px !important; color: var(--text) !important; }
+.check { flex-direction: row !important; align-items: center; align-self: end; justify-content: flex-start !important; min-height: 36px; gap: 6px !important; color: var(--text) !important; }
 .actions { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); }
 .status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
 button.danger { border-color: var(--bad); color: #ffb3b5; }
