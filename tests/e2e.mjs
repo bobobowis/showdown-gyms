@@ -64,7 +64,9 @@ try {
   await page.reload();
   await page.waitForSelector('[data-region="shinobi"]');
   await shot('01-home');
-  step('home loaded with regions');
+  const notice = await page.$eval('a[href="NOTICE.txt"]', a => fetch(a.href).then(r => r.ok ? r.text() : `HTTP ${r.status}`));
+  assert.match(notice, /AGPL/, 'footer licence notice is served');
+  step('home loaded with regions; licence notice served');
 
   // Team import: an illegal team is refused with the upstream validator's message, a valid one is saved.
   await page.click('[data-nav="#/team"]');
