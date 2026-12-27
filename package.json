@@ -7,7 +7,7 @@
     "build": "node src/check-data.mjs && node src/gen-moveinfo.mjs && node build.mjs",
     "serve": "npx --yes http-server public -p 4801 -c-1",
     "check": "node src/check-data.mjs",
-    "test": "node tests/e2e.mjs"
+    "test": "node tests/e2e.mjs && node tests/loss.mjs"
   },
   "keywords": [],
   "author": "",

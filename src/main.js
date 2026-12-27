@@ -204,7 +204,7 @@ function applyLine(st, line) {
     case 'cant': say(`${who(p[1])} can't move (${STATUS[p[2]] ?? p[2]})!`); break;
     case 'faint': { const a = st.active[sideOf(p[1])]; if (a) { a.hp = 0; a.status = 'fnt'; } say(`${who(p[1])} fainted!`); break; }
     case 'turn': say(`— Turn ${p[1]} —`); break;
-    case 'win': st.over = p[1] === save.name ? 'win' : 'lose'; onBattleEnd(st); break;
+    case 'win': st.over = p[1] === 'Player' ? 'win' : 'lose'; onBattleEnd(st); break;
     case 'tie': st.over = 'lose'; onBattleEnd(st); break;
     case 'error': say(`(${p[1]})`); break;
   }

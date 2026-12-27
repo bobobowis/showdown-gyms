@@ -40,7 +40,7 @@ self.onmessage = ({ data }) => {
     const p1 = Teams.pack(playerTeam.map(id => makeSet(id, gym.level)));
     const p2 = Teams.pack(gym.team.map(id => makeSet(id, gym.level)));
     streams.omniscient.write(`>start ${JSON.stringify({ formatid: FORMAT })}
->player p1 ${JSON.stringify({ name: playerName, team: p1 })}
+>player p1 ${JSON.stringify({ name: "Player", team: p1 })}
 >player p2 ${JSON.stringify({ name: gym.leader, team: p2 })}`);
   } else if (data.type === 'choose') {
     streams.p1.write(data.choice);
