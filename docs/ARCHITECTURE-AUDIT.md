@@ -51,8 +51,10 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 - Client data files (`data/pokedex.js`, `moves.js`, …) are generated from a server checkout
   (`build-tools/build-indexes`). Client master needs server master (it imports `tools/tl-calls.mts`, which is not
   in npm 0.11.11).
-- The new teambuilder (`battle-team-editor.tsx`) is coupled to the full client app (`PS`, `client-main`, panels,
-  login server) and needs `teambuilder-tables.js` (15 MB). Not embeddable at reasonable cost today.
+- The new teambuilder (`battle-team-editor.tsx`) needs `teambuilder-tables.js` (15 MB). *Corrected 2026-12-27, see §7:*
+  it is not coupled to the full app. Its header says it was "extracted from the rest of the Preact client so that it
+  can be used in isolation", it guards `window.PS`, and teams.pokemonshowdown.com already embeds it. It needs only a
+  few small globals (`PSIcon`, `PSView`, `PSModel`, `PSLoginServer`).
 
 ### Upstream server/sim (`3d8b6ce`, 2026-12-26)
 - MIT. `Teams.import`/`Teams.export` (Showdown text format), `TeamValidator`, `BattleStream`, full gen 1-9 dex.
@@ -72,8 +74,8 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
    only the controls (move/switch buttons from the sim `|request|`), enabled once the renderer reaches the queue
    end. That keeps events sequential.
 4. **Teambuilder.** Showdown text import/export through the sim's `Teams` and validation with `TeamValidator` in
-   the worker, plus a light per-slot form (species, item, ability, nature, moves, EVs) with dex-backed
-   suggestions. Re-evaluate embedding the upstream TeamEditor if it gets decoupled from `PS`.
+   the worker. *Revised 2026-12-27 (§7):* the form is the upstream TeamEditor, unmodified, in place of our own
+   per-slot form.
 5. **Content is data.** `content/regions/<id>.json` validated against a schema at build time: regions, gyms,
    leaders, badges, unlock rules, and leader teams in Showdown export format. The UI only renders what it loads.
 6. **Assets.** `public/config.json` picks a provider:
@@ -92,7 +94,7 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 | Pokémon sprites and cries in the repo | Not bundled | Nintendo/Game Freak artwork; not in either upstream repo | Provider config; `local` takes authorised files |
 | Character names, portraits and dialogue from Naruto, Dragon Ball, Marvel, One Piece, DC | Not authored by the agent | Third-party trademarks and characters | Five regions themed on those universes (`inspiredBy` is the only franchise reference) with original leaders and descriptive titles ("The Mimic Ninja", "The Storm King"). Text only, all in `content/`, so a local pack can change them |
 | Trainer names, titles, region names, lines | Original | Names, epithets, place names and catchphrases from those works were replaced with original wording | `content/` can be changed locally |
-| Upstream TeamEditor | Deferred | Coupled to the full client app (see §2) | Own form plus Showdown import/export |
+| Upstream TeamEditor | Done 2026-12-27 | The first audit was wrong about coupling (see §2, §7) | n/a |
 | Trainer avatars | `none` | Upstream trainer sprites are served remotely, not in the repo | Renderer default; provider-driven when configured |
 
 ## 5. Verification plan
@@ -121,3 +123,24 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
   reaches the end of its queue.
 - Not done: Z-moves and Dynamax buttons (mega and Tera are supported), double battles, upstream move tooltips on
   the controls (the renderer's own tooltips work on the field).
+
+## 7. Upstream teambuilder (2026-12-27)
+
+- `public/teambuilder.html` loads the client's `battle-team-editor.js` from the pinned build, unmodified. It also
+  loads what editing needs: `battle-dex-search.js`, `battle-searchresults.js`, `miniedit.js`, `search-index.js`,
+  `teambuilder-tables.js` (learnsets and tiers, 15 MB, loaded only on this page), `text/en.js` (stat and type names)
+  and the teambuilder stylesheets. `src/teambuilder/ps-shim.js` provides the few client globals the editor uses
+  without `window.PS`: `PSIcon` (ported from teams.pokemonshowdown.com), `PSView` helpers, `PSModel` and a
+  `PSLoginServer` that always fails.
+- The page runs in an iframe (`src/teambuilder/embed.js`), so the client's global CSS stays out of the game and the
+  admin. The two sides exchange Showdown export text over `postMessage` (same origin only).
+- Game `#/team` and the admin (gym and starter teams) use the same embed. The worker's `TeamValidator` still decides
+  what is legal and what is saved. The editor gets the format id `gen9nationaldex`, so its search offers National
+  Dex species and megas like our format does.
+- Network: sample sets (`/data/sets/`) and pokepast.es imports fail without a request. The pinned build ships no
+  sample sets, and the app makes no outside calls with asset provider `none` (asserted in e2e).
+- Limits:
+  - An explicit `Level: 100` line is dropped when the editor rewrites a team, because 100 is Showdown's default. In a
+    gym below level 100 that set then fights at the gym level. Other `Level:` lines are kept (asserted in admin e2e).
+  - With provider `none` there are no Pokémon icons or type images; the editor shows type names as text instead.
+  - On a phone the editor uses upstream's compact layout, which is tight at 340 px.

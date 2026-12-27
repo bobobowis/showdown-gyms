@@ -22,3 +22,7 @@ fieldset.gym-edit legend { padding: 0 6px; font-weight: 600; }
 button.danger { border-color: var(--bad); color: #ffb3b5; }
 .swatch { display: flex; gap: 6px; } .swatch input[type=color] { padding: 0; width: 42px; height: 34px; }
 @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } #nav { position: static; } }
+.team-block { display: grid; gap: 6px; }
+.team-editor:empty { display: none; }
+.team-editor iframe { border-radius: 6px; }
+details.team-text summary { cursor: pointer; }

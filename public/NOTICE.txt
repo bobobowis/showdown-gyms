@@ -12,9 +12,12 @@ Included upstream software (pinned commits, see ps/UPSTREAM.json):
 - Pokémon Showdown client, https://github.com/smogon/pokemon-showdown-client
   AGPL-3.0, Copyright Guangcong Luo and contributors.
   Used for: battle renderer (battle.js, battle-animations, battle text, tooltips, sound), dex data files,
-  battle styles, and fx images (ps/).
-- Libraries loaded by the renderer, shipped in the client repo: jQuery 1.11.0 (MIT, jquery.org/license) and the
-  Google Caja HTML sanitizer (Apache-2.0).
+  battle styles, and fx images (ps/); the teambuilder's team editor, unmodified (battle-team-editor.js,
+  battle-dex-search.js, battle-searchresults.js, miniedit.js, search-index.js, teambuilder-tables.js and the
+  teambuilder styles), used by teambuilder.html. build/ps-shim.js ports PSIcon from teams.pokemonshowdown.com.
+- Libraries loaded by the renderer and the teambuilder, shipped in the client repo: jQuery 1.11.0 (MIT,
+  jquery.org/license), the Google Caja HTML sanitizer (Apache-2.0), Preact (MIT, Jason Miller) and Font Awesome 4.7
+  (font: SIL OFL 1.1, CSS: MIT, Dave Gandy).
 
 Licence texts: LICENSE.txt (this app, AGPL-3.0), ps/LICENSE-client.txt (AGPL-3.0), ps/LICENSE-server.txt (MIT).
 

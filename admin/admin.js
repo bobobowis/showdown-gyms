@@ -1,5 +1,7 @@
 // Admin UI for content/: regions, gyms, leader teams and the starter team. Talks to scripts/admin.mjs, which
 // validates every save (schema + upstream TeamValidator) and writes nothing when there is a problem.
+import { mountTeamEditor } from '/build/team-embed.js';
+
 const nav = document.getElementById('nav');
 const editor = document.getElementById('editor');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,9 +119,12 @@ function gymHtml(g, i, all) {
       <label>Intro line<input name="intro" value="${h(g.intro)}"></label>
       <label>Win line (leader says when you win)<input name="win" value="${h(g.win)}"></label>
       <label>Lose line (leader says when you lose)<input name="lose" value="${h(g.lose)}"></label>
-      <label>Team (Showdown export text; each set fights at the gym level unless it has a Level line)
-        <textarea class="team" name="teamText" spellcheck="false" data-testid="team-${h(g.id)}">${h(g.teamText)}</textarea></label>
-      <div class="row"><button type="button" data-validate="${i}" data-testid="validate-${h(g.id)}">Validate team</button>
+      <div class="team-block"><span>Team <span class="small muted">(each set fights at the gym level unless it has a Level line)</span></span>
+        <div class="team-editor" data-team-editor="${i}"></div>
+        <details class="team-text"><summary class="small">Showdown text (paste / export)</summary>
+          <textarea class="team" name="teamText" spellcheck="false" data-testid="team-${h(g.id)}">${h(g.teamText)}</textarea></details></div>
+      <div class="row"><button type="button" data-open-editor="${i}" data-testid="open-editor-${h(g.id)}">Edit in teambuilder</button>
+        <button type="button" data-validate="${i}" data-testid="validate-${h(g.id)}">Validate team</button>
         <div class="grow" data-team-out="${i}">${teamProblemsHtml(g.id)}</div></div>
     </div>
   </fieldset>`;
@@ -180,6 +185,24 @@ function renderRegion() {
     form.querySelector(`[data-team-out="${i}"]`).innerHTML = teamProblemsHtml(draft.gyms[i].id, out.problems || [out.error]);
   });
   form.querySelector('[data-testid="remove-region"]')?.addEventListener('click', removeRegion);
+  form.querySelectorAll('[data-open-editor]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.openEditor;
+    const fs = form.querySelector(`fieldset[data-gym-index="${i}"]`);
+    openTeamEditor(fs.querySelector('[data-team-editor]'), fs.querySelector('[name="teamText"]'));
+    form.querySelectorAll('[data-open-editor]').forEach(x => { x.disabled = x === b; });
+  });
+}
+
+// ---------- team editor ----------
+// Pokémon Showdown's own teambuilder (public/teambuilder.html via build/team-embed.js). The textarea stays the
+// source the form saves; the editor writes its export text into it, and pasted text goes back into the editor.
+// One editor at a time: each loads the full teambuilder tables.
+let teamEditor = null;
+function openTeamEditor(container, textarea) {
+  teamEditor?.destroy();
+  document.querySelectorAll('[data-team-editor], [data-starter-editor]').forEach(c => c.replaceChildren());
+  teamEditor = mountTeamEditor(container, { base: '/', text: textarea.value, onChange: t => { textarea.value = t; } });
+  textarea.oninput = () => teamEditor?.setText(textarea.value);
 }
 
 /** Reads the form back into draft. */
@@ -239,11 +262,14 @@ function renderStarter() {
   editor.innerHTML = `<form class="panel" id="starter-form">
     <h2 style="margin-top:0">Starter team</h2>
     <p class="muted small">The team a new save starts with (content/starter-team.txt). Existing saves keep their own team.</p>
-    <textarea class="team" name="text" spellcheck="false" data-testid="starter-text">${h(starterDraft ?? data.starterTeam)}</textarea>
+    <div class="team-editor" data-starter-editor></div>
+    <details class="team-text"><summary class="small">Showdown text (paste / export)</summary>
+      <textarea class="team" name="text" spellcheck="false" data-testid="starter-text">${h(starterDraft ?? data.starterTeam)}</textarea></details>
     <div class="actions"><button type="submit" class="primary" data-testid="save">Save starter team</button>${statusHtml()}</div>
     ${problemsHtml()}
   </form>`;
   const form = editor.querySelector('form');
+  openTeamEditor(form.querySelector('[data-starter-editor]'), form.text);
   form.onsubmit = async e => {
     e.preventDefault();
     const text = form.text.value;
@@ -255,6 +281,8 @@ function renderStarter() {
 }
 
 function render() {
+  teamEditor?.destroy();
+  teamEditor = null;
   renderNav();
   if (view.kind === 'starter') renderStarter();
   else if (draft) renderRegion();
