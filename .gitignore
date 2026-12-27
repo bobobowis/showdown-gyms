@@ -1,7 +1,7 @@
-node_modules/
+node_modules
 public/build/
 public/ps/
 public/assets/
-vendor/
+vendor
 artifacts/
 public/LICENSE.txt
