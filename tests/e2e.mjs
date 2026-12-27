@@ -164,6 +164,15 @@ try {
       await page.waitForFunction(() => /Thunder[\s\S]*Base power[\s\S]*Accuracy/i.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
       await shot('06b-move-tooltip');
       await page.mouse.move(0, 0);
+      // Switch tooltip: parsed like upstream (species, level, HP), never "undefined"/"NaN".
+      await page.hover('.sw[data-tooltip^="switchpokemon"]');
+      await page.waitForFunction(() => /HP:/.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
+      const swTip = await page.$eval('#tooltipwrapper', el => el.textContent);
+      assert.doesNotMatch(swTip, /undefined|NaN/, `switch tooltip is filled in: ${swTip}`);
+      assert.match(swTip, /Mewtwo[\s\S]*Level 40[\s\S]*Tera Psychic[\s\S]*HP: 100(\.0)?% \(\d+\/\d+\)/, `switch tooltip shows species, level and HP: ${swTip}`);
+      await page.mouse.move(0, 0);
+      const fits = await page.$$eval('.mv', bs => bs.every(b => b.scrollWidth <= b.clientWidth + 1));
+      assert.ok(fits, 'move button contents fit (no clipped base power)');
       checkedDisplay = true;
       step(`renderer shows ${shown.statbars.join(' vs ')}; moves ${shown.moves.join(', ')}`);
     }

@@ -237,7 +237,15 @@ function startBattle(gym) {
       st.request = data.request;
       st.requestReady = false;
       // Upstream move/switch tooltips read the player's side from the request, as in Showdown's own client.
-      if (data.request.side) { st.battle.myPokemon = data.request.side.pokemon; st.battle.pokemonControlled ||= 1; }
+      // Same fill-in as upstream battle-choices.ts: tooltips read species, level and HP from parsed fields.
+      if (data.request.side) {
+        for (const sp of data.request.side.pokemon) {
+          st.battle.parseDetails(sp.ident.substr(4), sp.ident, sp.details, sp);
+          st.battle.parseHealth(sp.condition, sp);
+        }
+        st.battle.myPokemon = data.request.side.pokemon;
+        st.battle.pokemonControlled ||= 1;
+      }
       document.getElementById('controls').innerHTML = '<span class="muted">…</span>';
       // The sim sends a request before the log of the turn it belongs to: wait for that log, then for the renderer.
       setTimeout(() => { st.requestReady = true; drawControls(st); }, 300);
