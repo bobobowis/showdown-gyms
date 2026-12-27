@@ -26,3 +26,14 @@ button.danger { border-color: var(--bad); color: #ffb3b5; }
 .team-editor:empty { display: none; }
 .team-editor iframe { border-radius: 6px; }
 details.team-text summary { cursor: pointer; }
+.media { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 14px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.media-pick { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.media-pick .row { gap: 8px; flex-wrap: nowrap; }
+.media-pick select { max-width: 200px; color: var(--text); }
+.media-pick .preview { width: 48px; height: 48px; object-fit: contain; background: #0c1018; border: 1px solid var(--line); flex: none; }
+.media-pick audio { height: 32px; max-width: 220px; }
+.media > [data-upload-out] { grid-column: 1 / -1; }
+label.upload { position: relative; overflow: hidden; border: 1px solid var(--line); background: #243050; color: var(--text); padding: 6px 10px; cursor: pointer; white-space: nowrap; font-size: 13px; }
+label.upload:hover { border-color: var(--accent); }
+label.upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.bad { color: var(--bad); }

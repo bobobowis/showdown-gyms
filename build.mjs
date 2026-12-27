@@ -80,7 +80,7 @@ await esbuild.build({
     fs: './shims/empty.cjs', path: './shims/path.cjs', 'node:util': './shims/node-util.cjs', 'node:crypto': './shims/empty.cjs',
   },
   define: { 'process.env.NODE_ENV': '"production"', __dirname: '"/ps/sim"' },
-  entryPoints: entries.length ? entries : { 'sim/worker': 'src/sim/worker.js', main: 'src/main.js', 'teambuilder-frame': 'src/teambuilder/frame.js', 'team-embed': 'src/teambuilder/embed.js' },
+  entryPoints: entries.length ? entries : { 'sim/worker': 'src/sim/worker.js', main: 'src/main.js', 'teambuilder-frame': 'src/teambuilder/frame.js', 'team-embed': 'src/teambuilder/embed.js', 'media-kit': 'src/media-kit.js' },
   outdir: 'public/build',
 });
 // Globals for the upstream team editor: a classic script that must run before ps/js/battle-team-editor.js.

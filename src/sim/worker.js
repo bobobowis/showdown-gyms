@@ -51,14 +51,15 @@ self.onmessage = ({ data }) => {
       const teams = core.battleTeams(data.playerTeam, data.leaderTeam, data.level);
       const clean = n => String(n).replace(/[|\r\n]/g, '').slice(0, 40) || 'Trainer';
       data.playerName = clean(data.playerName); data.leaderName = clean(data.leaderName);
+      const avatar = a => (/^[a-z0-9-]{1,40}$/.test(a || '') ? { avatar: a } : {});
       battleStream = new BattleStream();
       streams = getPlayerStreams(battleStream);
       pumpPlayer(streams.p1);
       pumpAI(streams.p2);
       const spec = { formatid: FORMAT, ...(data.seed ? { seed: data.seed } : {}) };
       streams.omniscient.write(`>start ${JSON.stringify(spec)}
->player p1 ${JSON.stringify({ name: data.playerName, team: teams.p1 })}
->player p2 ${JSON.stringify({ name: data.leaderName, team: teams.p2 })}`);
+>player p1 ${JSON.stringify({ name: data.playerName, ...avatar(data.playerAvatar), team: teams.p1 })}
+>player p2 ${JSON.stringify({ name: data.leaderName, ...avatar(data.leaderAvatar), team: teams.p2 })}`);
     } else if (data.type === 'choose') {
       streams.p1.write(data.choice);
     } else if (data.type === 'forfeit') {

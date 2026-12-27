@@ -46,15 +46,44 @@ the browser changed shape.
 
 - `content/regions/<id>.json`: region (`name`, `inspiredBy`, `blurb`, `color`, `backdrop` = an upstream `fx/` image,
   `requires.badges`) and its gyms (`leader`, `title`, `badge`, `level`, `intro`/`win`/`lose` lines, `requires` = earlier
-  gym ids, `boss`, `team` = path to a team file).
+  gym ids, `boss`, `team` = path to a team file, and the optional media below).
 - `content/teams/<region>/<gym>.txt`: the leader's team in Showdown export format (build it in the admin's
   teambuilder, or paste from Showdown). Each set fights at the gym level unless it has its own `Level:` line. The
   teambuilder drops an explicit `Level: 100` (Showdown's default), so give such a gym level 100 instead.
 - `content/starter-team.txt`: the team a new save starts with.
+- `content/trainers/`, `content/badges/`, `content/music/`: custom gym media (see Gym media).
 
 Regions are shown in `order` (when set), then by `requires.badges`, then id. `npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
 (`[Gen 9] Multiverse Gym` = upstream `Standard NatDex` rules plus Mega Malamar and Malamarite, which upstream marks as a later generation; `src/sim/custom-formats.cjs`). The player's team is
 capped at each gym's level.
+
+## Gym media
+
+Each gym can name a trainer sprite, a badge image and battle music. All three are optional:
+
+| Gym field | Value | Without it |
+|---|---|---|
+| `trainer` | an upstream Showdown trainer sprite name (`cynthia`, one of the client's `BattleAvatarNumbers`), or a custom image `trainers/<name>.png\|jpg\|webp` (≤512 KB) | the leader's initials on the region colour |
+| `badgeImage` | a custom image `badges/<name>.png\|jpg\|webp` (≤512 KB) | a generated badge: an original shape in the region colour (`badgeShape` picks one of `circle`, `hexagon`, `star`, `diamond`, `shield`, `octagon`, `triangle`, `drop`, `bolt`, `crescent`; else derived from the gym id) |
+| `music` | an upstream Showdown battle track (`bw-trainer`, one of the renderer's `setBgm` tracks, looped at upstream's loop points), or a custom file `music/<name>.mp3\|ogg` (≤8 MB, looped whole) | the renderer's random upstream track (provider audio only) |
+
+```json
+{ "id": "prankster", "leader": "Riku", "trainer": "trainers/riku.png", "badgeImage": "badges/spiral.png", "music": "bw-trainer", "…": "…" }
+```
+
+- Custom files live in `content/` and `npm run build` (`npm run content`) copies them into `public/custom/`. They load with every
+  asset provider, `none` included.
+- Upstream names load through the asset provider. With provider `none` an upstream sprite shows as initials and an
+  upstream track is silent; with `local` they come from `public/assets/sprites/trainers/` and `public/assets/audio/`.
+- Shown on the gym cards, the pre-battle screen (Challenge → "Battle!"), the battle renderer (trainer sprites in its side
+  bars, music through its `BattleSound`) and the badge case. Players pick their own trainer sprite on the home screen
+  (any upstream name or custom trainer file; kept in the save in `localStorage`).
+- `npm run content` refuses an unknown upstream name, a missing file, a file over its limit or whose bytes are not the
+  type its extension says.
+
+![Pre-battle](docs/screenshots/media-04-prebattle.png)
+![Battle with a custom leader sprite](docs/screenshots/media-05-battle.png)
+![Badge case](docs/screenshots/media-06-badge-case.png)
 
 ## Admin (local content editor)
 
@@ -73,11 +102,16 @@ address, and is not part of the static site: its UI lives in `admin/` and `npm r
 | Gyms: leader, title, badge, level, unlock rules (earlier gyms), intro/win/lose lines, boss, add/reorder/remove | the region file |
 | Leader teams, in the Showdown teambuilder ("Edit in teambuilder") or as export text | `content/teams/<region>/<gym>.txt` |
 | Starter team | `content/starter-team.txt` |
+| Gym media: trainer sprite, badge image (or generated badge shape), battle music; pick an upstream name or a custom file, with preview, or upload one (png/jpg/webp ≤512 KB, mp3/ogg ≤8 MB) | uploads: `content/trainers/`, `content/badges/`, `content/music/` at once; the pick: the region file on save |
 
 Every save checks the whole content like `npm run content` (schema, unlock rules, every team with the upstream
 `TeamValidator`). With any problem nothing is written and the problems show next to the field or team; otherwise the
 changed files are written and `public/build/content.json` is rebuilt, so reloading the game shows the change.
 Removing a gym or region deletes its files: git is the undo. Ids are fixed once saved (saves and team files use them).
+An upload is checked (type from its bytes, size) and written right away under a name derived from the file name; the
+gym uses it once the region is saved, which checks every picked file again. Uploaded files nobody uses are kept.
+
+![Admin: gym media pickers](docs/screenshots/media-01-admin-pickers.png)
 
 ![Admin: region editor](docs/screenshots/admin-01-region.png)
 ![Admin: illegal team refused](docs/screenshots/admin-02-team-invalid.png)
@@ -86,7 +120,9 @@ Removing a gym or region deletes its files: git is the undo. Ids are fixed once 
 
 Tests: `tests/unit/admin.test.mjs` (save and validation on a temp copy of `content/`, HTTP guards, no admin in the
 build) and `npm run test:admin` (headless Chrome: edit a gym, build a leader team in the teambuilder, see it in the game, reorder, create and remove a region,
-starter team; screenshots `artifacts/admin-*.png`). Neither touches the repo's `content/`.
+starter team; screenshots `artifacts/admin-*.png`), `tests/unit/media.test.mjs` and `npm run test:media` (upload a
+sprite, badge and track in the admin, refuse bad uploads, then see them on cards, pre-battle, renderer and badge case and
+check the music request; screenshots `artifacts/media-*.png`). None of them touches the repo's `content/`.
 
 ## Assets
 
@@ -100,6 +136,14 @@ for one visit):
 | `showdown-cdn` | `https://play.pokemonshowdown.com/` | Remote; check their terms before relying on it |
 
 Move animations and battle backdrops (`fx/`) always come from the upstream client build in `public/ps/fx/`.
+
+### Licensing of media
+
+No Nintendo, Game Freak or Creatures art or music ships with this repo: no Pokémon or trainer sprites, no badges, no
+battle music. The generated badges and initials are drawn in code (`src/media.js`); the test fixtures are drawn by the
+tests. Upstream trainer sprites and tracks are only referenced by name and fetched through the provider you configure.
+Put files in `content/trainers/`, `content/badges/`, `content/music/` or `public/assets/` only if you own them or are
+licensed to use them; they are published with the static site.
 
 ## Licence
 

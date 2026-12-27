@@ -1,8 +1,9 @@
 // App shell: regions, gyms, teambuilder, battle controls and the save. Everything battle-facing is upstream:
 // the simulator runs in build/worker.js, and the field, sprites, animations and battle text come from the
 // Pokémon Showdown client's Battle renderer (globals Battle, Dex, BattleSound from ps/js/*.js).
-const { Battle, Dex, $ } = globalThis;
+const { Battle, BattleSound, Dex, $ } = globalThis;
 import { applyAssets } from './assets.js';
+import { mediaUrls, initialsSvg } from './media.js';
 import { mountTeamEditor } from './teambuilder/embed.js';
 
 const SAVE_KEY = 'multiverse-gym-save-v1';
@@ -23,17 +24,23 @@ const REGIONS = content.regions;
 const ALL_GYMS = REGIONS.flatMap(r => r.gyms.map(g => ({ ...g, region: r })));
 
 // ---------- assets ----------
-applyAssets(config.assets, params);
+const assetCtx = applyAssets(config.assets, params);
+const media = mediaUrls(assetCtx);
+const MEDIA = content.media || { upstreamTrainers: [], tracks: {}, custom: { trainers: [] } };
+const PLAYER_COLOR = '#4f8cff';
 
 // ---------- save ----------
 function loadSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
 }
 const store = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-const fresh = () => ({ name: 'Trainer', team: null, species: [], badges: [], records: {} });
+const fresh = () => ({ name: 'Trainer', avatar: null, team: null, species: [], badges: [], records: {} });
 let save = { ...fresh(), ...(loadSave() || {}) };
 if (!Array.isArray(save.badges) || !Array.isArray(save.species)) save = { ...fresh(), name: save.name || 'Trainer' };
 save.badges = save.badges.filter(id => ALL_GYMS.some(g => g.id === id));
+// Player avatar: an upstream trainer sprite name or a custom trainer file of this content; anything else is dropped.
+const avatarChoices = () => [...MEDIA.custom.trainers, ...MEDIA.upstreamTrainers];
+if (save.avatar && !avatarChoices().includes(save.avatar)) save.avatar = null;
 const badgeCount = () => save.badges.length;
 const regionUnlocked = r => badgeCount() >= r.requires.badges;
 const gymUnlocked = g => regionUnlocked(g.region) && g.requires.every(id => save.badges.includes(id));
@@ -62,6 +69,15 @@ const energy = t => `<span class="energy" style="--tc:${TYPE_COLORS[t] || '#666'
 const typeTag = t => `<span class="type" style="background:${TYPE_COLORS[t] || '#666'}">${h(t)}</span>`;
 const chip = name => `<span class="chip" data-species="${h(name)}">${h(name)} ${types(name).map(typeTag).join('')}</span>`;
 const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
+// Trainer sprite (custom file, or upstream through the provider) with initials as the fallback: provider "none", or a
+// sprite the provider does not have.
+const trainerImg = (value, name, color, attrs = '') => {
+  const fallback = initialsSvg(name, color);
+  return `<img class="trainer-sprite" src="${h(media.trainer(value) || fallback)}" data-fallback="${h(fallback)}" alt="${h(name)}" ${attrs}>`;
+};
+const badgeImg = (g, cls = '', attrs = '') => `<img class="badge-img ${cls}" src="${h(media.badge(g, g.region.color))}" alt="${h(g.badge)}" ${attrs}>`;
+const playerSprite = () => trainerImg(save.avatar, save.name, PLAYER_COLOR, 'data-testid="player-avatar"');
+const avatarLabel = v => (!v ? 'Initials' : v.includes('/') ? v.split('/').pop().replace(/\.\w+$/, '') : v);
 
 function header(sub = '') {
   return `<header class="row panel">
@@ -77,6 +93,16 @@ function renderHome() {
   app.innerHTML = `${header()}
     <section class="panel">
       <div class="row"><h2 class="grow" style="margin:0">Your team</h2>
+        <details class="avatar-picker" data-testid="avatar-picker">
+          <summary title="Choose your trainer sprite">${playerSprite()} <span class="small">${h(avatarLabel(save.avatar))}</span></summary>
+          <div class="avatar-pop panel">
+            <input id="avatar-q" type="search" placeholder="Search trainers" data-testid="avatar-search">
+            <div class="avatar-grid" data-testid="avatar-grid">${[null, ...avatarChoices()].map(v => `
+              <button type="button" class="avatar ${v === save.avatar ? 'on' : ''}" data-avatar="${h(v ?? '')}" title="${h(avatarLabel(v))}">
+                <img loading="lazy" src="${h(media.trainerOrInitials(v, save.name, PLAYER_COLOR))}" data-fallback="${h(initialsSvg(save.name, PLAYER_COLOR))}" alt=""><span>${h(avatarLabel(v))}</span></button>`).join('')}</div>
+            ${assetCtx.provider === 'none' ? '<p class="muted small">Asset provider is <b>none</b>: Showdown trainer sprites show as your initials (custom files always show).</p>' : ''}
+          </div>
+        </details>
         <label class="small muted">Trainer name <input id="name" maxlength="18" value="${h(save.name)}"></label></div>
       <div data-testid="team-summary">${save.species.map(chip).join('')}</div>
     </section>
@@ -93,9 +119,14 @@ function renderHome() {
       </div>`;
     }).join('')}</div>
     <h2>Badge case</h2>
-    <div class="badges panel">${ALL_GYMS.map(g => `<span class="badge ${save.badges.includes(g.id) ? 'won' : ''}" style="--c:${h(g.region.color)}" data-badge="${h(g.id)}" title="${h(g.leader)}, ${h(g.title)}">${h(g.badge)}</span>`).join('')}</div>`;
+    <div class="badges panel">${ALL_GYMS.map(g => `<span class="badge ${save.badges.includes(g.id) ? 'won' : ''}" style="--c:${h(g.region.color)}" data-badge="${h(g.id)}" title="${h(g.leader)}, ${h(g.title)}">${badgeImg(g)}${h(g.badge)}</span>`).join('')}</div>`;
   bindNav();
   app.querySelector('#name').onchange = e => { save.name = e.target.value.replace(/[|\r\n]/g, '').trim().slice(0, 18) || 'Trainer'; store(); render(); };
+  app.querySelectorAll('[data-avatar]').forEach(b => b.onclick = () => { save.avatar = b.dataset.avatar || null; store(); render(); });
+  app.querySelector('#avatar-q').oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    app.querySelectorAll('[data-avatar]').forEach(b => { b.hidden = !!q && !b.title.toLowerCase().includes(q); });
+  };
   app.querySelectorAll('[data-region]').forEach(b => b.onclick = () => go(`#/region/${b.dataset.region}`));
 }
 
@@ -111,6 +142,7 @@ function renderRegion(id) {
       const won = save.badges.includes(g.id);
       const needs = g.requires.map(req => r.gyms.find(x => x.id === req)?.badge).join(', ');
       return `<div class="gym ${open ? '' : 'locked'} ${won ? 'won' : ''}" style="--c:${h(r.color)}" data-gym-card="${h(g.id)}">
+        <div class="gym-art">${trainerImg(g.trainer, g.leader, r.color)}${badgeImg(gym, won ? 'won' : '')}</div>
         <div>
           <h3>${h(g.leader)}, ${h(g.title)}${g.boss ? ' <span class="chip">Boss</span>' : ''}</h3>
           <div class="muted small">Level ${g.level} · ${h(g.badge)} ${won ? '<span class="ok">✔ earned</span>' : ''}</div>
@@ -121,7 +153,32 @@ function renderRegion(id) {
       </div>`;
     }).join('')}`;
   bindNav();
-  app.querySelectorAll('[data-gym]').forEach(b => b.onclick = () => startBattle(ALL_GYMS.find(g => g.id === b.dataset.gym)));
+  app.querySelectorAll('[data-gym]').forEach(b => b.onclick = () => go(`#/gym/${b.dataset.gym}`));
+}
+
+// ---------- pre-battle ----------
+function renderPreBattle(id) {
+  const gym = ALL_GYMS.find(g => g.id === id);
+  if (!gym || !gymUnlocked(gym)) return go('#/');
+  const r = gym.region;
+  const track = !gym.music ? 'Showdown default (random)' : gym.music.includes('/') ? avatarLabel(gym.music) : gym.music;
+  app.innerHTML = `${header(`${h(r.name)} / ${h(gym.leader)}`)}
+    <section class="panel prebattle" style="--c:${h(r.color)}" data-testid="prebattle">
+      <div class="vs">
+        <figure>${playerSprite()}<figcaption><b>${h(save.name)}</b><br><span class="small muted">${save.species.map(h).join(', ')}</span></figcaption></figure>
+        <span class="vs-word">VS</span>
+        <figure>${trainerImg(gym.trainer, gym.leader, r.color, 'data-testid="leader-sprite"')}<figcaption><b>${h(gym.leader)}</b><br><span class="small muted">${h(gym.title)} · Level ${gym.level}</span></figcaption></figure>
+      </div>
+      <p class="intro">"${h(gym.intro)}"</p>
+      <div class="row" style="justify-content:center">${badgeImg(gym, '', 'data-testid="prebattle-badge"')}<span>At stake: <b>${h(gym.badge)}</b></span></div>
+      <p class="small muted" data-testid="prebattle-music">Battle music: ${h(track)}${!assetCtx.audio && gym.music && !gym.music.includes('/') ? ' (silent: asset provider is none)' : ''}</p>
+      <div class="row" style="justify-content:center">
+        <button data-nav="#/region/${h(r.id)}">Back</button>
+        <button class="primary" id="start" data-testid="start-battle">Battle!</button>
+      </div>
+    </section>`;
+  bindNav();
+  app.querySelector('#start').onclick = () => startBattle(gym);
 }
 
 // ---------- teambuilder ----------
@@ -207,9 +264,22 @@ async function renderTeam() {
 }
 // ---------- battle ----------
 let active = null;
+// The renderer draws trainer sprites from Dex.resolveAvatar(side.avatar): the worker names the sides' avatars with these
+// tokens, resolved here to the gym's media (custom file, upstream sprite or initials).
+const AVATARS = {};
+const resolveAvatar = Dex.resolveAvatar.bind(Dex);
+Dex.resolveAvatar = avatar => AVATARS[avatar] || resolveAvatar(avatar);
+function stopBattle() {
+  if (!active) return;
+  active.worker.terminate();
+  active.battle.destroy(); // also stops its music
+  active = null;
+}
 function startBattle(gym) {
   if (!gymUnlocked(gym)) return;
-  active?.worker.terminate();
+  stopBattle();
+  AVATARS['mgc-player'] = media.trainerOrInitials(save.avatar, save.name, PLAYER_COLOR);
+  AVATARS['mgc-leader'] = media.trainerOrInitials(gym.trainer, gym.leader, gym.region.color);
   app.innerHTML = `${header(`${h(gym.region.name)} / ${h(gym.leader)}`)}
     <div class="battle-area">
       <div><div class="battle" style="--bd:url('ps/fx/${h(gym.region.backdrop)}')"></div></div>
@@ -225,6 +295,9 @@ function startBattle(gym) {
   };
   const battle = st.battle;
   window.__battle = battle; // for e2e inspection
+  // Gym music replaces the renderer's random pick; with no music set the upstream rotation plays (provider audio only).
+  const music = media.music(gym.music, MEDIA.tracks);
+  if (music) battle.scene.rollBgm = function () { this.bgmNum = 'gym'; this.bgm = BattleSound.loadBgm(music.url, music.loopstart, music.loopend, this.bgm); };
   battle.subscribe(state => {
     if (state === 'atqueueend' || state === 'ended') { drawControls(st); drawResult(st); }
   });
@@ -268,6 +341,7 @@ function startBattle(gym) {
   st.worker.postMessage({
     type: 'start', playerTeam: save.team, leaderTeam: gym.teamText, level: gym.level,
     playerName: save.name, leaderName: `${gym.leader} (${gym.title})`, seed: seed?.length === 4 ? seed : undefined,
+    playerAvatar: 'mgc-player', leaderAvatar: 'mgc-leader',
   });
 }
 
@@ -335,6 +409,7 @@ function drawResult(st) {
   const win = st.ended.winner === 'p1';
   document.getElementById('controls').innerHTML = `
     <div class="result ${win ? 'win' : 'lose'}" data-testid="result" data-result="${win ? 'win' : 'lose'}">
+      ${win ? badgeImg(g, 'big', 'data-testid="result-badge"') : ''}
       <h2>${win ? `You earned the ${h(g.badge)}!` : 'You lost.'}</h2>
       <p>${h(g.leader)}: "${h(win ? g.win : g.lose)}"</p>
       <div class="row" style="justify-content:center">
@@ -342,15 +417,16 @@ function drawResult(st) {
         <button id="again">${win ? 'Rematch' : 'Try again'}</button>
       </div>
     </div>`;
-  document.getElementById('back').onclick = () => { st.worker.terminate(); active = null; go(`#/region/${g.region.id}`); };
+  document.getElementById('back').onclick = () => go(`#/region/${g.region.id}`);
   document.getElementById('again').onclick = () => startBattle(g);
 }
 
 // ---------- router ----------
 function render() {
-  if (active) { active.worker.terminate(); active = null; }
+  stopBattle();
   const [, page, arg] = location.hash.split('/');
   if (page === 'team') return renderTeam();
+  if (page === 'gym') return renderPreBattle(arg);
   if (page === 'region') return renderRegion(arg);
   renderHome();
 }
