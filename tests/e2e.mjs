@@ -227,7 +227,13 @@ try {
   const fit = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth, right: document.querySelector('.battle').getBoundingClientRect().right }));
   assert.ok(fit.scroll <= fit.vw && fit.right <= fit.vw + 1, `battle field fits a phone screen: ${JSON.stringify(fit)}`);
   await shot('10-mobile-battle');
-  step('mobile layout fits');
+  await page.goto(`${BASE}#/team`);
+  const mframe = await (await page.waitForSelector('iframe.team-editor-frame')).contentFrame();
+  await mframe.waitForSelector('html[data-ready]');
+  const tfit = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth, frame: document.querySelector('iframe.team-editor-frame').getBoundingClientRect().width }));
+  assert.ok(tfit.scroll <= tfit.vw && tfit.frame >= tfit.vw - 1, `teambuilder spans the phone width, which its narrow layout needs: ${JSON.stringify(tfit)}`);
+  await shot('11-mobile-teambuilder');
+  step('mobile layout fits (battle and teambuilder)');
 
   assert.deepEqual(errors, [], 'no page errors');
   assert.deepEqual(external, [], 'no requests to outside hosts (providers none and local)');
