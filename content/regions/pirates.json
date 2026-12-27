@@ -1,0 +1,54 @@
+{
+  "id": "pirates",
+  "name": "Grand Line Circuit",
+  "inspiredBy": "One Piece",
+  "color": "#2e86de",
+  "backdrop": "bg-beach.png",
+  "requires": {
+    "badges": 3
+  },
+  "blurb": "Island-hopping pirate crews racing across a stormy sea.",
+  "gyms": [
+    {
+      "id": "navigator",
+      "leader": "Mira",
+      "title": "The Pirate Navigator",
+      "badge": "Compass Badge",
+      "level": 55,
+      "intro": "I can read the weather like a map. And there's a storm coming for you.",
+      "win": "Fine, fine. But I'm charging you for the badge.",
+      "lose": "Right on course!",
+      "requires": [],
+      "team": "teams/pirates/navigator.txt"
+    },
+    {
+      "id": "swordsman",
+      "leader": "Jubei",
+      "title": "The Three-Sword Swordsman",
+      "badge": "Blade Badge",
+      "level": 60,
+      "requires": [
+        "navigator"
+      ],
+      "intro": "Three blades, one goal. Draw.",
+      "win": "I got lost again... and lost the fight. Take it.",
+      "lose": "Nothing happened.",
+      "team": "teams/pirates/swordsman.txt"
+    },
+    {
+      "id": "rubbercaptain",
+      "leader": "Lucas",
+      "title": "The Rubber Captain",
+      "badge": "Straw Badge",
+      "level": 65,
+      "requires": [
+        "swordsman"
+      ],
+      "boss": true,
+      "intro": "Adventure time! Let's go, crew!",
+      "win": "You're strong! Wanna join my crew?",
+      "lose": "Now I want meat!",
+      "team": "teams/pirates/rubbercaptain.txt"
+    }
+  ]
+}

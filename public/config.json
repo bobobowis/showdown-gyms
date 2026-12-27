@@ -1,0 +1,7 @@
+{
+  "assets": {
+    "provider": "none",
+    "localPath": "assets/",
+    "audio": true
+  }
+}

@@ -1,0 +1,44 @@
+Zacian @ Life Orb
+Ability: Intrepid Sword
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Play Rough
+- Close Combat
+- Swords Dance
+- Wild Charge
+
+Gardevoir @ Choice Scarf
+Ability: Trace
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Moonblast
+- Psychic
+- Mystical Fire
+- Trick
+
+Tinkaton @ Leftovers
+Ability: Mold Breaker
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Gigaton Hammer
+- Play Rough
+- Knock Off
+- Stealth Rock
+
+Togekiss @ Leftovers
+Ability: Serene Grace
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Air Slash
+- Dazzling Gleam
+- Nasty Plot
+- Roost
+
+Lopunny @ Lopunnite
+Ability: Limber
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Fake Out
+- High Jump Kick
+- Return
+- Ice Punch

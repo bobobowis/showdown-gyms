@@ -1,0 +1,54 @@
+{
+  "id": "shinobi",
+  "name": "Hidden Village Circuit",
+  "inspiredBy": "Naruto",
+  "color": "#f08a24",
+  "backdrop": "bg-forest.png",
+  "requires": {
+    "badges": 0
+  },
+  "blurb": "Ninja villages where trainers fight with speed, tricks and clones.",
+  "gyms": [
+    {
+      "id": "prankster",
+      "leader": "Riku",
+      "title": "The Prankster of the Leaf",
+      "badge": "Spiral Badge",
+      "level": 40,
+      "intro": "I'm gonna be the strongest trainer in the village!",
+      "win": "You're tough... but I never give up!",
+      "lose": "Ha! Told you I would win!",
+      "requires": [],
+      "team": "teams/shinobi/prankster.txt"
+    },
+    {
+      "id": "avenger",
+      "leader": "Kaito",
+      "title": "The Lightning Avenger",
+      "badge": "Storm Badge",
+      "level": 45,
+      "requires": [
+        "prankster"
+      ],
+      "intro": "I walk alone. Your bonds will not save you.",
+      "win": "...Hmph. Perhaps bonds are a kind of strength.",
+      "lose": "Too slow.",
+      "team": "teams/shinobi/avenger.txt"
+    },
+    {
+      "id": "copyninja",
+      "leader": "Sora",
+      "title": "The Copy Ninja",
+      "badge": "Mirror Badge",
+      "level": 50,
+      "requires": [
+        "avenger"
+      ],
+      "boss": true,
+      "intro": "I've copied a thousand techniques. Show me yours.",
+      "win": "Well done. I could not copy that.",
+      "lose": "Read that one coming.",
+      "team": "teams/shinobi/copyninja.txt"
+    }
+  ]
+}

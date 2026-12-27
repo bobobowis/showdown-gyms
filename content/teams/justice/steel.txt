@@ -1,0 +1,53 @@
+Mewtwo @ Life Orb
+Ability: Pressure
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Psystrike
+- Aura Sphere
+- Ice Beam
+- Recover
+
+Rayquaza @ Life Orb
+Ability: Air Lock
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Dragon Ascent
+- Extreme Speed
+- Earthquake
+- Dragon Dance
+
+Solgaleo @ Leftovers
+Ability: Full Metal Body
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Sunsteel Strike
+- Zen Headbutt
+- Flare Blitz
+- Morning Sun
+
+Ho-Oh @ Heavy-Duty Boots
+Ability: Regenerator
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Sacred Fire
+- Brave Bird
+- Earthquake
+- Recover
+
+Zygarde @ Leftovers
+Ability: Aura Break
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Thousand Arrows
+- Dragon Dance
+- Outrage
+- Extreme Speed
+
+Metagross @ Metagrossite
+Ability: Clear Body
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Meteor Mash
+- Zen Headbutt
+- Bullet Punch
+- Earthquake

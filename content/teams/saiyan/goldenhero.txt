@@ -1,0 +1,53 @@
+Blaziken @ Life Orb
+Ability: Speed Boost
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Flare Blitz
+- Close Combat
+- Thunder Punch
+- Swords Dance
+
+Dragonite @ Heavy-Duty Boots
+Ability: Multiscale
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Dragon Dance
+- Extreme Speed
+- Earthquake
+- Fire Punch
+
+Lucario @ Life Orb
+Ability: Justified
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Close Combat
+- Meteor Mash
+- Extreme Speed
+- Swords Dance
+
+Kommo-o @ Throat Spray
+Ability: Bulletproof
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Clanging Scales
+- Aura Sphere
+- Flamethrower
+- Clangorous Soul
+
+Conkeldurr @ Flame Orb
+Ability: Guts
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Mach Punch
+- Drain Punch
+- Knock Off
+- Ice Punch
+
+Gyarados @ Leftovers
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Waterfall
+- Dragon Dance
+- Earthquake
+- Bounce

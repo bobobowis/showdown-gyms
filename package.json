@@ -1,21 +1,21 @@
 {
-  "name": "showdown-gyms",
+  "name": "multiverse-gym-challenge",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Single-player gym challenge mode on the Pokémon Showdown simulator and battle renderer",
   "scripts": {
-    "build": "node src/check-data.mjs && node src/gen-moveinfo.mjs && node build.mjs",
-    "serve": "npx --yes http-server public -p 4801 -c-1",
-    "check": "node src/check-data.mjs",
-    "test": "node tests/e2e.mjs && node tests/loss.mjs"
+    "upstream": "node scripts/upstream.mjs",
+    "content": "node scripts/content.mjs",
+    "build": "node scripts/content.mjs && node build.mjs",
+    "serve": "npx --yes http-server public -p ${PORT:-4802} -c-1 -s",
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test": "npm run test:unit && npm run test:e2e"
   },
-  "keywords": [],
   "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
   "dependencies": {
-    "esbuild": "^0.28.2",
-    "pokemon-showdown": "^0.11.11"
+    "esbuild": "^0.28.2"
   },
   "private": true,
   "devDependencies": {

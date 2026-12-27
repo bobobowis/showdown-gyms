@@ -1,0 +1,54 @@
+{
+  "id": "heroes",
+  "name": "Hero Tower Circuit",
+  "inspiredBy": "Marvel",
+  "color": "#d63031",
+  "backdrop": "bg-city.png",
+  "requires": {
+    "badges": 3
+  },
+  "blurb": "A skyline of costumed heroes, armoured geniuses and thunder gods.",
+  "gyms": [
+    {
+      "id": "webslinger",
+      "leader": "Peyton",
+      "title": "The Web-Slinger",
+      "badge": "Web Badge",
+      "level": 55,
+      "intro": "Swinging in from the rooftops. Ready when you are!",
+      "win": "Okay, okay, you earned it fair and square.",
+      "lose": "Got you stuck in my web!",
+      "requires": [],
+      "team": "teams/heroes/webslinger.txt"
+    },
+    {
+      "id": "armored",
+      "leader": "Ada",
+      "title": "The Armored Genius",
+      "badge": "Reactor Badge",
+      "level": 60,
+      "requires": [
+        "webslinger"
+      ],
+      "intro": "Let us run the numbers on you.",
+      "win": "Fascinating. I need to upgrade the armour.",
+      "lose": "Calculated.",
+      "team": "teams/heroes/armored.txt"
+    },
+    {
+      "id": "thunder",
+      "leader": "Brann",
+      "title": "The God of Thunder",
+      "badge": "Hammer Badge",
+      "level": 65,
+      "requires": [
+        "armored"
+      ],
+      "boss": true,
+      "intro": "Mortal! You stand before the storm itself!",
+      "win": "Well fought, mortal. Take this badge with honour!",
+      "lose": "Bring me another challenger!",
+      "team": "teams/heroes/thunder.txt"
+    }
+  ]
+}
