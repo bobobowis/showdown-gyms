@@ -1,0 +1,24 @@
+Multiverse Gym Challenge
+========================
+
+A single-player gym challenge mode built on Pokémon Showdown.
+
+This application is free software under the GNU Affero General Public License v3.0 or later (see LICENSE in the
+source tree), because it includes the Pokémon Showdown client's battle renderer, which is AGPL-3.0.
+
+Included upstream software (pinned commits, see ps/UPSTREAM.json):
+- Pokémon Showdown server/simulator, https://github.com/smogon/pokemon-showdown
+  MIT License, Copyright (c) 2011-2026 Guangcong Luo and other contributors.
+  Used for: battle mechanics, Pokédex, moves, abilities, items, team import/export, team validation.
+- Pokémon Showdown client, https://github.com/smogon/pokemon-showdown-client
+  AGPL-3.0, Copyright Guangcong Luo and contributors.
+  Used for: battle renderer (battle.js, battle-animations, battle text, tooltips, sound), dex data files,
+  battle styles, and fx images (ps/).
+
+Corresponding source: anyone running this app for others must publish its complete source (including content/ and
+upstream.json) and link it here.
+
+Pokémon and all related names are trademarks of Nintendo, Game Freak and Creatures. This project is not affiliated
+with or endorsed by them or by Smogon / Pokémon Showdown. Regions are themed on other fictional universes as
+homage; trainers are original characters, and no character names, artwork or dialogue from those works are used.
+No Pokémon sprites or audio are shipped: configure an asset provider (see README).

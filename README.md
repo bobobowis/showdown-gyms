@@ -1,22 +1,65 @@
-# Ashvale Gym Circuit
+# Multiverse Gym Challenge
 
-Browser monster-battler on the [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) battle engine (MIT).
-All creatures, trainers, gyms and badges are original; no franchise art.
+Single-player PvE mode on [Pokémon Showdown](https://github.com/smogon/pokemon-showdown): build or import a team,
+pick a region themed on another fictional universe, beat its gym leaders' AI teams, collect badges that unlock more
+regions. Battles run on the upstream simulator and are drawn by the upstream client's battle renderer.
 
-- Build a team (Showdown-style: moves, item, lead) from your box, challenge gyms, earn badges, recruit the gym's creatures.
-- Battles run fully in the browser: the simulator is bundled into a Web Worker (`build.mjs` patches its Node-only data loading).
-- Save lives in `localStorage`.
+Architecture and decisions: [docs/ARCHITECTURE-AUDIT.md](docs/ARCHITECTURE-AUDIT.md).
+
+```mermaid
+flowchart LR
+  UI[src/main.js<br/>regions, gyms, teambuilder,<br/>battle controls, save] -->|choices| W[build/sim/worker.js<br/>upstream sim + gym AI]
+  W -->|protocol lines| R[ps/js/battle.js<br/>upstream renderer]
+  C[content/ → build/content.json] --> UI
+  UI --> LS[(localStorage)]
+```
+
+## Run
 
 ```sh
 npm install
-npm run build        # data check + move info + bundle into public/build
-npm run serve        # http://127.0.0.1:4801  (or any static server on public/)
-npm test             # headless Chrome: build a team, beat gym 1, reload, badge persists
+npm run upstream     # clone + build the pinned upstream server and client into vendor/ (~2 min first time)
+npm run build        # validate content, bundle the sim worker and app, copy the renderer into public/ps/
+npm run serve        # http://127.0.0.1:4802
+npm test             # unit tests (Node) + browser e2e (needs the server running and Google Chrome)
 ```
 
-## Content
-- `src/data/creatures.js`: roster (types, stats, ability, default set, movepool). Moves, abilities and items use the engine's generic mechanics.
-- `src/data/region.js`: region, gyms, leaders, badges, level, team, unlocks.
-- `src/ai.js`: gym leader AI (best expected damage, status/setup heuristics, switch on bad matchups).
+`npm run test:e2e` writes screenshots of the whole flow to `artifacts/`. Override with `URL=`, `SEED=`, `CHROME=`.
 
-Deploy: `public/` is a static site (Cloudflare Pages / Vercel / GitHub Pages) after `npm run build`.
+## Upstream
+
+`upstream.json` pins one server commit and one client commit. The client's data files are generated from that same
+server checkout, so the names the renderer shows match the engine. To upgrade: change both SHAs, run
+`npm run upstream -- --force && npm run build && npm test`. `build.mjs` fails loudly if an upstream file it adapts for
+the browser changed shape.
+
+## Content
+
+- `content/regions/<id>.json`: region (`name`, `inspiredBy`, `blurb`, `color`, `backdrop` = an upstream `fx/` image,
+  `requires.badges`) and its gyms (`leader`, `title`, `badge`, `level`, `intro`/`win`/`lose` lines, `requires` = earlier
+  gym ids, `boss`, `team` = path to a team file).
+- `content/teams/<region>/<gym>.txt`: the leader's team in Showdown export format (paste from Showdown's
+  teambuilder). Each set fights at the gym level unless it has its own `Level:` line.
+- `content/starter-team.txt`: the team a new save starts with.
+
+`npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
+(`[Gen 9] Multiverse Gym` = upstream `Standard NatDex` rules, `src/sim/custom-formats.cjs`). The player's team is
+capped at each gym's level.
+
+## Assets
+
+No Pokémon sprites or audio ship with this repo. `public/config.json` picks a provider (`?assets=<provider>` overrides it
+for one visit):
+
+| `assets.provider` | Sprites and audio from | Notes |
+|---|---|---|
+| `none` (default) | nowhere | Species names show in the renderer's HP bars, log and team panels |
+| `local` | `public/<localPath>` (default `public/assets/`, gitignored) | Upstream layout: `sprites/gen5/pikachu.png`, `sprites/ani/…`, `sprites/gen6bgs/…`, `audio/…`. Put only files you are authorised to use |
+| `showdown-cdn` | `https://play.pokemonshowdown.com/` | Remote; check their terms before relying on it |
+
+Move animations and battle backdrops (`fx/`) always come from the upstream client build in `public/ps/fx/`.
+
+## Licence
+
+AGPL-3.0-or-later (`LICENSE`), because the bundled battle renderer is AGPL-3.0. The simulator is MIT. See
+`public/NOTICE.txt`. Upstream offers to relicense client files to MIT on request (see the client README).
