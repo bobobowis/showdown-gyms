@@ -1,0 +1,105 @@
+# Multiverse Gym Challenge: architectural audit
+
+Date: 2026-12-27. Scope: this repo (`showdown-gyms`, branch `main` = "Ashvale" MVP), upstream
+[pokemon-showdown](https://github.com/smogon/pokemon-showdown) (server/sim) and
+[pokemon-showdown-client](https://github.com/smogon/pokemon-showdown-client) (client).
+
+## 1. Result
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[App shell<br/>region / gym / teambuilder<br/>our code] -->|choices| W
+    W[Web Worker<br/>upstream sim BattleStream<br/>+ gym AI] -->|protocol lines| R
+    R[Upstream Battle renderer<br/>battle.js + animations<br/>from client build] --> UI
+    UI --> LS[(localStorage<br/>team, badges)]
+  end
+  C[content/regions/*.json<br/>regions, trainers, teams] --> UI
+  A[Asset provider<br/>none / local / showdown-cdn] -.sprites, audio.-> R
+```
+
+Pick: **embed the upstream battle renderer** (the exact script set that replay.pokemonshowdown.com loads) and
+**run the upstream simulator in a Web Worker**, both built from pinned upstream commits. Do not fork the client.
+
+| Option | Reuse | Maintenance | Verdict |
+|---|---|---|---|
+| Fork the client | Highest on paper | Very high: ~70k lines of rooms, login, chat, ladder, sockets to strip and keep rebasing | No |
+| Embed the battle renderer | Battle scene, animations, log text, tooltips, sound, dex data: everything battle-facing | Low: pin SHA, run upstream `node build`, copy outputs | **Yes** |
+| Sim as standalone dependency | All mechanics, dex, validator, team import/export | Low: bundle `dist/` in a worker | **Yes**, combined with the above |
+
+## 2. Evidence
+
+### Existing project (`main`)
+- Sim from npm `pokemon-showdown@0.11.11`, bundled into a Web Worker by `build.mjs` (esbuild plus 4 string
+  patches that make Node-only data loading static; the build fails loudly if a patch stops matching).
+- `src/engine.js` **replaces the Pokédex** with 20 invented creatures and blanks Learnsets/FormatsData. This
+  conflicts with the new requirements and goes away.
+- Hand-written battle UI (text log, CSS gradient "art"). It does not use the upstream renderer and goes away.
+- Reusable as is: worker protocol pump, heuristic AI (`src/ai.js`), localStorage save, headless-Chrome e2e harness.
+
+### Upstream client (`ff6bfb9`, 2026-12-23)
+- `Battle` (`play.pokemonshowdown.com/src/battle.ts`) runs standalone: `new Battle({$frame, $logFrame})`, then
+  `add(line)`, `play()`, `subscribe(state)`. Replays already use it this way, without the client app.
+- **Spike, verified:** built the client with `node build full` against the server checkout, loaded the replay
+  script set in a bare page and fed it a real sim log line by line. Turns advanced one at a time with
+  animations and text. Missing sprite, background and audio files did not stall the queue.
+- Asset roots can be set from outside without editing upstream: `Dex.resourcePrefix`, `Dex.fxPrefix` (plain
+  properties) and `window.Config.routes`. `BattleSound.getSound` hardcodes `https://${Config.routes.client}/`,
+  so we replace that method at runtime.
+- The repo ships `fx/` (move animation images, backgrounds) but **no Pokémon sprites and no audio**: those are
+  served from play.pokemonshowdown.com.
+- Client data files (`data/pokedex.js`, `moves.js`, …) are generated from a server checkout
+  (`build-tools/build-indexes`). Client master needs server master (it imports `tools/tl-calls.mts`, which is not
+  in npm 0.11.11).
+- The new teambuilder (`battle-team-editor.tsx`) is coupled to the full client app (`PS`, `client-main`, panels,
+  login server) and needs `teambuilder-tables.js` (15 MB). Not embeddable at reasonable cost today.
+
+### Upstream server/sim (`3d8b6ce`, 2026-12-26)
+- MIT. `Teams.import`/`Teams.export` (Showdown text format), `TeamValidator`, `BattleStream`, full gen 1-9 dex.
+- npm's latest is 0.11.11 (2026-07): five months behind master. We pin **one server commit** for both the
+  worker's sim and the client's generated data, so the names and IDs the renderer shows match the engine.
+
+## 3. Decisions
+
+1. **Upstream pinning.** `upstream.json` holds both SHAs. `npm run upstream` clones them into `vendor/`
+   (gitignored), builds the server and runs the client's own build. `npm run build` copies the renderer outputs
+   into `public/ps/` and bundles the sim from `vendor/pokemon-showdown/dist`. Upgrading = bump SHAs and rebuild.
+2. **Mechanics and data.** Stock sim and stock dex: no Pokédex override, no custom moves. Battles use a custom
+   format entry built only from upstream rules (`Standard NatDex`-style clauses on gen 9 mod).
+3. **Renderer.** Upstream `Battle` draws the field, sprites, HP bars, animations and battle text. Our UI owns
+   only the controls (move/switch buttons from the sim `|request|`), enabled once the renderer reaches the queue
+   end. That keeps events sequential.
+4. **Teambuilder.** Showdown text import/export through the sim's `Teams` and validation with `TeamValidator` in
+   the worker, plus a light per-slot form (species, item, ability, nature, moves, EVs) with dex-backed
+   suggestions. Re-evaluate embedding the upstream TeamEditor if it gets decoupled from `PS`.
+5. **Content is data.** `content/regions/<id>.json` validated against a schema at build time: regions, gyms,
+   leaders, badges, unlock rules, and leader teams in Showdown export format. The UI only renders what it loads.
+6. **Assets.** `public/config.json` picks a provider:
+   - `none` (default): no sprites or audio. Species are named in HP bars, log and team panels.
+   - `local`: files under `public/assets/` (gitignored) in the upstream layout (`sprites/gen5/…`, `audio/…`).
+   - `showdown-cdn`: play.pokemonshowdown.com. Opt-in, remote.
+   Upstream `fx/` is always served locally from the client build.
+7. **Licence.** The client is AGPL-3.0, so this combined app is **AGPL-3.0**: `LICENSE`, `NOTICE` (both
+   upstreams and their SHAs) and a "Source" link in the UI. The sim stays MIT. Alternative: upstream offers to
+   relicense client files to MIT on request (`staff@pokemonshowdown.com`). That is Boris's call, not done here.
+
+## 4. Blockers and limits (stated, not substituted)
+
+| Item | Status | Why | What ships instead |
+|---|---|---|---|
+| Pokémon sprites and cries in the repo | Not bundled | Nintendo/Game Freak artwork; not in either upstream repo | Provider config; `local` takes authorised files |
+| Character names, portraits and dialogue from Naruto, Dragon Ball, Marvel, One Piece, DC | Not authored by the agent | Third-party trademarks and characters | Five regions themed on those universes with archetype trainers ("The Copy Ninja", "Saiyan Prince"-style titles). Text only, all in `content/`, so a local pack can rename them |
+| Upstream TeamEditor | Deferred | Coupled to the full client app (see §2) | Own form plus Showdown import/export |
+| Trainer avatars | `none` | Upstream trainer sprites are served remotely, not in the repo | Renderer default; provider-driven when configured |
+
+## 5. Verification plan
+
+| Gate | Test |
+|---|---|
+| Import a valid Showdown team | Unit: import → validate → export round trip; e2e: paste a team into the importer |
+| Challenge a predefined trainer | e2e: pick a region and gym, start a battle |
+| Battles use the upstream sim | Unit: the worker bundle's `Dex` is the stock dex (species count, a known learnset) |
+| Species and moves displayed | e2e: renderer shows the species names from the imported team; move buttons show the set's moves |
+| Events render sequentially | e2e: the renderer turn counter and log length grow across samples, never all at once |
+| Win → persistent badge | e2e with a fixed battle seed: win, reload, badge still shown |
+| Screenshots | e2e writes region, teambuilder, battle, result and after-reload PNGs to `artifacts/` |
