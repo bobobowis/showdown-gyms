@@ -4,12 +4,23 @@ const nav = document.getElementById('nav');
 const editor = document.getElementById('editor');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let data = { regions: [], starterTeam: '', backdrops: [] };
+let data = { regions: [], starterTeam: '', backdrops: [], media: { trainers: [], tracks: {}, custom: { trainers: [], badges: [], music: [] }, badgeShapes: [], kinds: {} } };
 let view = { kind: 'region', id: null }; // kind: region | new | starter
 let draft = null; // region being edited, with gyms[].teamText
 let isNew = false;
 let starterDraft = null; // unsaved starter team text
 let result = null; // last save outcome: { ok, error, problems, teamProblems, changed }
+// Shared media helpers (src/media.js + assetContext), built into public/build/media-kit.js. Previews degrade to plain
+// names when the build is missing.
+const kit = await import('/build/media-kit.js').catch(() => null);
+const config = await fetch('/config.json').then(r => r.json()).catch(() => ({}));
+const ctx = kit?.assetContext(config.assets, new URLSearchParams(location.search), `${location.origin}/`); // the game is served at /
+const urls = kit && kit.mediaUrls(ctx);
+// A Showdown sprite the provider does not have falls back to the initials, as in the game.
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (img?.tagName === 'IMG' && img.dataset.fallback && img.getAttribute('src') !== img.dataset.fallback) img.src = img.dataset.fallback;
+}, true);
 
 async function api(method, url, body) {
   if (method !== 'GET') body ??= {}; // the server takes writes only as JSON
@@ -91,6 +102,74 @@ const teamProblemsHtml = (gymId, local) => {
   return `<ul class="problems" data-testid="team-problems-${h(gymId)}">${list.map(p => `<li>${h(p)}</li>`).join('')}</ul>`;
 };
 
+// ---------- gym media ----------
+const fileLabel = rel => rel.split('/').pop();
+const opts = (list, value, label = x => x) => list.map(x => `<option value="${h(x)}" ${x === value ? 'selected' : ''}>${h(label(x))}</option>`).join('');
+const unknown = (value, known) => (value && !known.includes(value) ? `<option value="${h(value)}" selected>${h(value)} (missing)</option>` : '');
+const accept = kind => (kind === 'music' ? 'audio/mpeg,audio/ogg,.mp3,.ogg' : 'image/png,image/jpeg,image/webp');
+const limit = kind => { const b = data.media.kinds[kind]?.maxBytes || 0; return b >= 1048576 ? `${b / 1048576} MB` : `${b / 1024} KB`; };
+const uploadBtn = (kind, i) => `<label class="upload button" title="${h(data.media.kinds[kind]?.exts.join(', '))}, up to ${limit(kind)}">Upload…
+  <input type="file" accept="${accept(kind)}" data-upload="${kind}" data-gym="${i}" data-testid="upload-${kind}-${i}"></label>`;
+
+function trainerPreview(g) {
+  if (!urls) return '';
+  const fallback = kit.initialsSvg(g.leader || g.id, draft.color);
+  return `<img class="preview" src="${h(urls.trainer(g.trainer) || fallback)}" data-fallback="${h(fallback)}" alt="" data-testid="trainer-preview-${h(g.id)}">`;
+}
+const badgePreview = g => (urls ? `<img class="preview" src="${h(urls.badge(g, draft.color))}" alt="" data-testid="badge-preview-${h(g.id)}">` : '');
+function musicPreview(g) {
+  const m = urls?.music(g.music, data.media.tracks);
+  if (!m) return `<span class="small muted">${g.music ? '' : 'Showdown rotation (provider audio only)'}</span>`;
+  if (!m.custom && !ctx.audio) return '<span class="small muted">No preview: asset provider is none (silent in game too)</span>';
+  return `<audio controls preload="none" src="${h((m.custom ? ctx.base : ctx.root) + m.url)}" data-testid="music-preview-${h(g.id)}"></audio>`;
+}
+
+function mediaHtml(g, i) {
+  const m = data.media;
+  const custom = m.custom;
+  const none = ctx?.provider === 'none' ? ' <span class="small muted">(provider none: Showdown sprites show as initials)</span>' : '';
+  return `<div class="media wide" data-media="${i}">
+    <div class="media-pick"><span>Trainer sprite${none}</span>
+      <div class="row">${trainerPreview(g)}
+        <select name="trainer" data-testid="trainer-${h(g.id)}"><option value="">Initials (no sprite)</option>
+          ${unknown(g.trainer, [...custom.trainers, ...m.trainers])}
+          <optgroup label="Custom (content/trainers)">${opts(custom.trainers, g.trainer, fileLabel)}</optgroup>
+          <optgroup label="Showdown trainers">${opts(m.trainers, g.trainer)}</optgroup></select>
+        ${uploadBtn('trainers', i)}</div></div>
+    <div class="media-pick"><span>Badge image</span>
+      <div class="row">${badgePreview(g)}
+        <select name="badgeImage" data-testid="badge-image-${h(g.id)}"><option value="">Generated (region colour + shape)</option>
+          ${unknown(g.badgeImage, custom.badges)}${opts(custom.badges, g.badgeImage, fileLabel)}</select>
+        <select name="badgeShape" ${g.badgeImage ? 'hidden' : ''} data-testid="badge-shape-${h(g.id)}"><option value="">Shape: auto</option>${opts(m.badgeShapes, g.badgeShape)}</select>
+        ${uploadBtn('badges', i)}</div></div>
+    <div class="media-pick"><span>Battle music</span>
+      <div class="row">
+        <select name="music" data-testid="music-${h(g.id)}"><option value="">Showdown default (random)</option>
+          ${unknown(g.music, [...custom.music, ...Object.keys(m.tracks)])}
+          <optgroup label="Custom (content/music)">${opts(custom.music, g.music, fileLabel)}</optgroup>
+          <optgroup label="Showdown tracks">${opts(Object.keys(m.tracks), g.music)}</optgroup></select>
+        ${uploadBtn('music', i)}<span class="music-preview">${musicPreview(g)}</span></div></div>
+    <div class="small" data-upload-out="${i}"></div>
+  </div>`;
+}
+
+async function upload(input) {
+  const kind = input.dataset.upload, i = +input.dataset.gym;
+  const file = input.files[0];
+  const out = editor.querySelector(`[data-upload-out="${i}"]`);
+  if (!file) return;
+  const max = data.media.kinds[kind].maxBytes;
+  if (file.size > max) { out.innerHTML = `<span class="bad" data-testid="upload-error">✖ ${h(file.name)} is ${Math.ceil(file.size / 1024)} KB: the limit is ${limit(kind)}.</span>`; input.value = ''; return; }
+  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(file); });
+  const res = await api('POST', '/api/media', { kind, name: file.name, data: b64 });
+  if (!res.ok) { out.innerHTML = `<span class="bad" data-testid="upload-error">✖ ${h(res.error)}</span>`; input.value = ''; return; }
+  collect();
+  if (!data.media.custom[kind].includes(res.path)) data.media.custom[kind] = [...data.media.custom[kind], res.path].sort();
+  draft.gyms[i][{ trainers: 'trainer', badges: 'badgeImage', music: 'music' }[kind]] = res.path;
+  render();
+  editor.querySelector(`[data-upload-out="${i}"]`).innerHTML = `<span class="ok" data-testid="upload-ok">✔ Uploaded content/${h(res.path)}${res.reused ? ' (same file already there)' : ''}. Save the region to use it.</span>`;
+}
+
 // ---------- region editor ----------
 function gymHtml(g, i, all) {
   const earlier = all.slice(0, i);
@@ -112,6 +191,7 @@ function gymHtml(g, i, all) {
         <div class="reqs">${earlier.length ? earlier.map(e => `<label><input type="checkbox" name="requires" value="${h(e.id)}" ${g.requires.includes(e.id) ? 'checked' : ''}> ${h(e.badge || e.id)}</label>`).join('') : '<span class="muted small">none (first gym)</span>'}
         ${g.requires.filter(r => !earlier.some(e => e.id === r)).map(r => `<label class="bad"><input type="checkbox" name="requires" value="${h(r)}" checked> ${h(r)} (not an earlier gym)</label>`).join('')}</div>
       </div>
+      ${mediaHtml(g, i)}
     </div>
     <div class="lines">
       <label>Intro line<input name="intro" value="${h(g.intro)}"></label>
@@ -183,6 +263,18 @@ function renderRegion() {
     form.querySelector(`[data-team-out="${i}"]`).innerHTML = teamProblemsHtml(draft.gyms[i].id, out.problems || [out.error]);
   });
   form.querySelector('[data-testid="remove-region"]')?.addEventListener('click', removeRegion);
+  form.querySelectorAll('[data-upload]').forEach(inp => inp.onchange = () => upload(inp));
+  // Pickers update their preview in place (no re-render: an open teambuilder stays open).
+  form.querySelectorAll('[data-media]').forEach(box => box.onchange = e => {
+    if (!['trainer', 'badgeImage', 'badgeShape', 'music'].includes(e.target.name)) return;
+    const g = { ...draft.gyms[+box.dataset.media], leader: box.closest('fieldset').querySelector('[name="leader"]').value };
+    for (const k of ['trainer', 'badgeImage', 'badgeShape', 'music']) g[k] = box.querySelector(`[name="${k}"]`).value || undefined;
+    box.querySelector('[name="badgeShape"]').hidden = !!g.badgeImage;
+    const swap = (sel, html) => { const el = box.querySelector(sel); if (el && html) el.outerHTML = html; };
+    swap('[data-testid^="trainer-preview-"]', trainerPreview(g));
+    swap('[data-testid^="badge-preview-"]', badgePreview(g));
+    box.querySelector('.music-preview').innerHTML = musicPreview(g);
+  });
   form.querySelectorAll('[data-open-editor]').forEach(b => b.onclick = () => {
     const i = +b.dataset.openEditor;
     const fs = form.querySelector(`fieldset[data-gym-index="${i}"]`);
@@ -228,6 +320,8 @@ function collect() {
       level: Number(f('level').value), boss: f('boss').checked, intro: f('intro').value, win: f('win').value, lose: f('lose').value,
       teamText: f('teamText').value,
       requires: [...fs.querySelectorAll('[name="requires"]:checked')].map(c => c.value),
+      trainer: f('trainer').value || undefined, badgeImage: f('badgeImage').value || undefined,
+      badgeShape: f('badgeShape').value || undefined, music: f('music').value || undefined,
     });
   });
 }

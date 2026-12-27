@@ -95,7 +95,7 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 | Character names, portraits and dialogue from Naruto, Dragon Ball, Marvel, One Piece, DC | Not authored by the agent | Third-party trademarks and characters | Five regions themed on those universes (`inspiredBy` is the only franchise reference) with original leaders and descriptive titles ("The Mimic Ninja", "The Storm King"). Text only, all in `content/`, so a local pack can change them |
 | Trainer names, titles, region names, lines | Original | Names, epithets, place names and catchphrases from those works were replaced with original wording | `content/` can be changed locally |
 | Upstream TeamEditor | Done 2026-12-27 | The first audit was wrong about coupling (see §2, §7) | n/a |
-| Trainer avatars | `none` | Upstream trainer sprites are served remotely, not in the repo | Renderer default; provider-driven when configured |
+| Trainer avatars, badges, battle music | Done 2026-12-27 (§8) | Upstream sprites and tracks are referenced by name, never bundled | Custom files from `content/`, generated badges and initials |
 
 ## 5. Verification plan
 
@@ -145,3 +145,22 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
   - With provider `none` there are no Pokémon icons or type images; the editor shows type names as text instead.
   - On a phone the frame spans the full screen width, which upstream's narrow layout needs: below about 380 px its
     headings overlap. Long names are truncated in the fields, as on Showdown itself (asserted in e2e).
+
+## 8. Gym media (2026-12-27)
+
+- Gym fields `trainer`, `badgeImage`, `badgeShape`, `music` (all optional). A value with a dot is a custom file under
+  `content/`; without one it is an upstream name. Catalogs come from the pinned client: trainer names from
+  `BattleAvatarNumbers` (`battledata.js`), tracks and their loop points from `BattleScene.setBgm` (`battle-animations.js`),
+  parsed by `scripts/media-lib.mjs`; the parse fails the build if it finds almost nothing.
+- One resolver (`src/media.js`, shared by game, admin and the Node checks): custom → `custom/<kind>/<file>` (the build's
+  copy, or the admin server reading `content/` directly); upstream → provider root; provider `none` → initials SVG.
+  URLs are percent-encoded or base64 data URIs, because the renderer puts them unescaped into `url(…)`.
+- Renderer hooks, no upstream file changed: the worker names the sides' avatars `mgc-player`/`mgc-leader` in `>player`,
+  and `Dex.resolveAvatar` maps those tokens to the resolved URLs. The battle's `scene.rollBgm` loads the gym track with
+  `BattleSound.loadBgm`. `BattleSound.getSound` serves `custom/` files with any provider and loops them with the audio
+  element (their `loopend` is one hour, so `BattleBGM`'s loop timer stays idle). Leaving a battle now destroys it, which
+  stops its music.
+- The near-side trainer sprite is mirrored by upstream CSS; `style.css` keeps initials unmirrored.
+- Admin uploads go as base64 JSON (the JSON-only rule is the admin's CSRF guard) with a body cap sized for 8 MB audio.
+  The server derives the file name and checks the type from the bytes and the size; `compile()` checks every picked file
+  again on save and on `npm run content`.

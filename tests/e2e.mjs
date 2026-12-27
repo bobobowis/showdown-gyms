@@ -134,6 +134,7 @@ try {
   assert.equal(await page.$eval('[data-gym="avenger"]', b => b.disabled), true, 'second gym locked before first badge');
   await shot('04-region');
   await page.click('[data-gym="prankster"]');
+  await (await page.waitForSelector('[data-testid="start-battle"]')).click(); // pre-battle screen
   await page.waitForSelector('[data-lead]');
   await shot('05-team-preview');
   await page.click('[data-lead="Kyogre"]');
@@ -190,6 +191,7 @@ try {
   }
   await shot('07-result');
   assert.equal(result, 'win', `battle result: ${result}`);
+  assert.match(await page.$eval('[data-testid="result-badge"]', el => el.src), /^data:image\/svg\+xml/, 'won badge shown (generated)');
   assert.ok(checkedDisplay, 'species and moves checked');
 
   // Sequential rendering: the renderer's turn counter climbs one step at a time while the log grows gradually.
@@ -220,6 +222,7 @@ try {
   await page.goto(`${BASE}?assets=local&seed=${SEED}#/region/shinobi`);
   await page.waitForSelector('[data-gym="prankster"]');
   await page.click('[data-gym="prankster"]');
+  await (await page.waitForSelector('[data-testid="start-battle"]')).click(); // pre-battle screen
   await page.waitForSelector('[data-lead]');
   await page.click('[data-lead="Kyogre"]');
   await page.waitForSelector('.mv:not([disabled])', { timeout: 60000 });
@@ -238,6 +241,7 @@ try {
   await page.goto(`${BASE}?seed=${SEED}#/region/shinobi`);
   await page.waitForSelector('[data-gym="prankster"]');
   await page.click('[data-gym="prankster"]');
+  await (await page.waitForSelector('[data-testid="start-battle"]')).click(); // pre-battle screen
   await page.waitForSelector('[data-lead]');
   const fit = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth, right: document.querySelector('.battle').getBoundingClientRect().right }));
   assert.ok(fit.scroll <= fit.vw && fit.right <= fit.vw + 1, `battle field fits a phone screen: ${JSON.stringify(fit)}`);

@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { core } from './sim-node.mjs';
+import { BADGE_SHAPES, isCustom } from '../src/media.js';
+import { catalogs, checkMediaFile, readMedia } from './media-lib.mjs';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const CONTENT_DIR = `${ROOT}/content`;
@@ -28,7 +30,13 @@ export function sortRegions(regions) {
     || String(a.id).localeCompare(String(b.id)));
 }
 
-/** Loads content/ into { regions: [{ file, data }], teams: { 'teams/x/y.txt': text }, starterTeam, parseErrors }. */
+/** Optional gym media fields (src/media.js): upstream name or custom file, see checkGymMedia(). */
+export const GYM_MEDIA_KEYS = ['trainer', 'badgeImage', 'badgeShape', 'music'];
+
+/**
+ * Loads content/ into { regions: [{ file, data }], teams: { 'teams/x/y.txt': text }, starterTeam, media, parseErrors };
+ * media lists content/{trainers,badges,music}/ files with their size and first bytes.
+ */
 export function readContent(dir = CONTENT_DIR) {
   const regions = [], parseErrors = [], teams = {};
   for (const file of fs.readdirSync(`${dir}/regions`).filter(f => f.endsWith('.json')).sort()) {
@@ -43,7 +51,7 @@ export function readContent(dir = CONTENT_DIR) {
     }
   };
   if (fs.existsSync(`${dir}/teams`)) walk('teams');
-  return { regions, teams, starterTeam: fs.readFileSync(`${dir}/starter-team.txt`, 'utf8'), parseErrors };
+  return { regions, teams, starterTeam: fs.readFileSync(`${dir}/starter-team.txt`, 'utf8'), media: readMedia(dir), parseErrors };
 }
 
 /** Validates a team with the upstream TeamValidator in the game format. */
@@ -52,9 +60,43 @@ export function checkTeam(text) {
   return { ok: r.ok, problems: r.problems, species: r.species || [] };
 }
 
+/** Problems of a gym's optional media fields against the content's files and the upstream catalogs. */
+export function checkGymMedia(g, media = {}, cat = catalogs()) {
+  const out = [];
+  const file = (value, kind, key) => {
+    if (!value.startsWith(`${kind}/`)) return out.push(`"${key}" custom file must be in ${kind}/ (got ${value})`);
+    if (!media[value]) return out.push(`"${key}" file content/${value} not found`);
+    out.push(...checkMediaFile(value, kind, media[value]).map(p => `"${key}" ${p}`));
+  };
+  const opt = (key, check) => {
+    if (g[key] === undefined) return;
+    if (typeof g[key] !== 'string' || !g[key].trim()) return out.push(`"${key}" must be a non-empty string when set`);
+    check(g[key]);
+  };
+  opt('trainer', v => (isCustom(v) ? file(v, 'trainers', 'trainer')
+    : !cat.trainers.includes(v) && out.push(`"trainer" ${v} is not an upstream Showdown trainer sprite name`)));
+  opt('badgeImage', v => file(v, 'badges', 'badgeImage'));
+  opt('badgeShape', v => !BADGE_SHAPES.includes(v) && out.push(`"badgeShape" must be one of ${BADGE_SHAPES.join(', ')}`));
+  opt('music', v => (isCustom(v) ? file(v, 'music', 'music')
+    : !cat.tracks[v] && out.push(`"music" ${v} is not an upstream Showdown battle track`)));
+  return out;
+}
+
+/** Valid custom files by kind, for the game's avatar picker and the admin's pickers. */
+export const validMedia = (media = {}) => {
+  const out = { trainers: [], badges: [], music: [] };
+  for (const [rel, info] of Object.entries(media)) {
+    const kind = rel.split('/')[0];
+    if (out[kind] && !checkMediaFile(rel, kind, info).length) out[kind].push(rel);
+  }
+  for (const k of Object.keys(out)) out[k].sort();
+  return out;
+};
+
 /** Checks a content state; returns { problems, content } where content is what the game loads. */
 export function compile(state, { fxDir = FX_DIR } = {}) {
   const problems = [...(state.parseErrors || [])];
+  const cat = catalogs();
   const fail = (where, msg) => problems.push(`${where}: ${msg}`);
   const str = (o, k, where) => { if (typeof o[k] !== 'string' || !o[k].trim()) fail(where, `"${k}" must be a non-empty string`); };
   const regions = [];
@@ -81,6 +123,7 @@ export function compile(state, { fxDir = FX_DIR } = {}) {
       if (gymIds.has(g.id)) fail(gw, 'gym id must be unique across regions');
       gymIds.add(g.id);
       if (!(Number.isInteger(g.level) && g.level >= 1 && g.level <= 100)) fail(gw, 'level must be an integer 1-100');
+      checkGymMedia(g, state.media, cat).forEach(p => fail(gw, p));
       if (!Array.isArray(g.requires)) fail(gw, 'requires must be an array of gym ids');
       for (const req of g.requires || []) if (!local.has(req)) fail(gw, `requires "${req}", which is not an earlier gym of this region`);
       local.add(g.id);
@@ -93,7 +136,8 @@ export function compile(state, { fxDir = FX_DIR } = {}) {
     regions.push({ ...r, gyms: gyms.filter(Boolean) });
   }
   checkTeam(state.starterTeam).problems.forEach(p => fail('starter-team.txt', p));
-  return { problems, content: { format: core.format.name, regions: sortRegions(regions), starterTeam: state.starterTeam } };
+  const media = { upstreamTrainers: cat.trainers, tracks: cat.tracks, custom: validMedia(state.media) };
+  return { problems, content: { format: core.format.name, regions: sortRegions(regions), starterTeam: state.starterTeam, media } };
 }
 
 const writeAtomic = (file, text) => {
