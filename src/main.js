@@ -55,6 +55,10 @@ if (!save.team || !save.species.length) {
 
 // ---------- shared bits ----------
 const types = name => (Dex.species.get(name).types || []);
+// Type "energy" orb for move buttons: an original glyph on the type colour (no card artwork).
+const ENERGY = { Normal: '✦', Fire: '✹', Water: '≋', Electric: 'ϟ', Grass: '❦', Ice: '❄', Fighting: '✊', Poison: '☠', Ground: '▤',
+  Flying: '➶', Psychic: '◉', Bug: '⁂', Rock: '⬢', Ghost: '☾', Dragon: '♆', Dark: '●', Steel: '⚙', Fairy: '✿', Stellar: '✧' };
+const energy = t => `<span class="energy" style="--tc:${TYPE_COLORS[t] || '#666'}" title="${h(t)}" aria-hidden="true">${ENERGY[t] || '✦'}\uFE0E</span>`;
 const typeTag = t => `<span class="type" style="background:${TYPE_COLORS[t] || '#666'}">${h(t)}</span>`;
 const chip = name => `<span class="chip" data-species="${h(name)}">${h(name)} ${types(name).map(typeTag).join('')}</span>`;
 const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
@@ -232,6 +236,8 @@ function startBattle(gym) {
     } else if (data.type === 'request') {
       st.request = data.request;
       st.requestReady = false;
+      // Upstream move/switch tooltips read the player's side from the request, as in Showdown's own client.
+      if (data.request.side) { st.battle.myPokemon = data.request.side.pokemon; st.battle.pokemonControlled ||= 1; }
       document.getElementById('controls').innerHTML = '<span class="muted">…</span>';
       // The sim sends a request before the log of the turn it belongs to: wait for that log, then for the renderer.
       setTimeout(() => { st.requestReady = true; drawControls(st); }, 300);
@@ -248,6 +254,8 @@ function startBattle(gym) {
     }
   };
   battle.play();
+  // The renderer's tooltips listen on the battle frame; the controls are ours, so attach them there too.
+  battle.scene.tooltips?.listen(document.getElementById('controls'));
   const seed = params.get('seed')?.split(',').map(Number);
   st.worker.postMessage({
     type: 'start', playerTeam: save.team, leaderTeam: gym.teamText, level: gym.level,
@@ -287,8 +295,10 @@ function drawControls(st) {
   const moveBtns = !req.forceSwitch && act ? act.moves.map((m, i) => {
     const mv = Dex.moves.get(m.id);
     const t = mv.type || 'Normal';
-    return `<button class="mv" style="--tc:${TYPE_COLORS[t] || '#666'}" data-choice="move ${i + 1}" data-move="${h(m.move)}" data-bp="${mv.basePower || 0}" data-type="${h(t)}" ${m.disabled || m.pp === 0 ? 'disabled' : ''} title="${h(mv.shortDesc || '')}">
-      ${h(m.move)}<small>${h(t)} · ${h(mv.category || '')}${mv.basePower ? ` · ${mv.basePower} BP` : ''} · ${m.pp ?? '–'}/${m.maxpp ?? '–'} PP</small></button>`;
+    const power = mv.basePower ? mv.basePower : mv.category === 'Status' ? '' : '—';
+    return `<button class="mv has-tooltip" style="--tc:${TYPE_COLORS[t] || '#666'}" data-tooltip="move|${h(m.move)}|0" data-choice="move ${i + 1}" data-move="${h(m.move)}" data-bp="${mv.basePower || 0}" data-type="${h(t)}" ${m.disabled || m.pp === 0 ? 'disabled' : ''}>
+      ${energy(t)}<span class="mv-name">${h(m.move)}</span><span class="mv-power">${power}</span>
+      <small>${h(t)} · ${h(mv.category || '')} · ${m.pp ?? '–'}/${m.maxpp ?? '–'} PP</small></button>`;
   }).join('') : '';
   const gimmicks = act && !req.forceSwitch ? [
     act.canMegaEvo ? '<label class="small"><input type="checkbox" id="mega"> Mega Evolve</label>' : '',
@@ -297,7 +307,7 @@ function drawControls(st) {
   el.innerHTML = `
     ${req.forceSwitch ? '<b>Choose a Pokémon to send in.</b>' : `<b>What will ${h(side.find(p => p.active)?.ident.split(': ')[1])} do?</b> ${gimmicks}`}
     ${moveBtns ? `<div class="moves">${moveBtns}</div>` : ''}
-    <div class="switches">${switches.map(({ p, i }) => `<button class="sw" data-choice="switch ${i + 1}" ${canSwitch ? '' : 'disabled'}>${h(p.details.split(',')[0])}<small>${h(p.condition)}</small></button>`).join('')}</div>
+    <div class="switches">${switches.map(({ p, i }) => `<button class="sw has-tooltip" data-tooltip="switchpokemon|${i}" data-choice="switch ${i + 1}" ${canSwitch ? '' : 'disabled'}>${h(p.details.split(',')[0])}<small>${h(p.condition)}</small></button>`).join('')}</div>
     <div class="row"><span class="grow"></span><button id="forfeit">Forfeit</button></div>`;
   el.querySelectorAll('[data-choice]').forEach(b => b.onclick = () => {
     let c = b.dataset.choice;
