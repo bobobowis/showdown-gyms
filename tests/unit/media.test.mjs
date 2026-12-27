@@ -130,6 +130,8 @@ test('generated badges and initials: stable shape per gym, region colour, escape
   assert.equal(initials('Itachi Uchiha'), 'IU');
   assert.equal(initials('riku'), 'R');
   assert.equal(initials(''), '?');
+  assert.equal(initials('𠮷田 𝓑ob'), '𠮷𝓑', 'astral first letters stay whole');
+  assert.doesNotThrow(() => initialsSvg('𠮷田', '#000000'));
   const svg = decodeSvg(initialsSvg('<b> &', '#000000'));
   assert.ok(!svg.includes('<b>'), 'name escaped');
   assert.match(initialsSvg('A', '#000000'), /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/, 'no quote or paren can break url(…)');

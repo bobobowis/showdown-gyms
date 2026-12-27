@@ -28,8 +28,9 @@ export function png(w, h, pixel) {
     chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** A trainer figure: head and body in one colour on transparent. */
-export const trainerPng = ([r, g, b] = [200, 60, 60]) => png(80, 80, (x, y) => {
+/** A trainer figure: head and body in one colour on transparent, size×size px. */
+export const trainerPng = ([r, g, b] = [200, 60, 60], size = 80) => png(size, size, (px, py) => {
+  const x = px * 80 / size, y = py * 80 / size;
   const head = (x - 40) ** 2 + (y - 22) ** 2 < 12 ** 2;
   const body = y > 36 && y < 76 && Math.abs(x - 40) < 6 + (y - 36) * 0.45;
   return head || body ? [r, g, b, 255] : [0, 0, 0, 0];

@@ -54,7 +54,7 @@ export function badgeSvg(shape, color) {
 }
 
 /** Initials of a name ("Itachi Uchiha" → "IU"). */
-export const initials = name => (String(name || '?').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+export const initials = name => (String(name || '?').match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => [...w][0].toUpperCase()).join(''); // first code point of each word, never half a surrogate pair
 
 /** Trainer stand-in: initials on the region colour. Base64 data URI. */
 export function initialsSvg(name, color) {
