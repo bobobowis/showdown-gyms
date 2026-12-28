@@ -109,7 +109,8 @@ Every save checks the whole content like `npm run content` (schema, unlock rules
 changed files are written and `public/build/content.json` is rebuilt, so reloading the game shows the change.
 Removing a gym or region deletes its files: git is the undo. Ids are fixed once saved (saves and team files use them).
 An upload is checked (type from its bytes, size) and written right away under a name derived from the file name; the
-gym uses it once the region is saved, which checks every picked file again. Uploaded files nobody uses are kept.
+gym uses it once the region is saved, which checks every picked file again. A save also refreshes `public/custom/`, so
+the static game (`npm run serve`) shows the files after a reload. Uploaded files nobody uses are kept.
 
 ![Admin: gym media pickers](docs/screenshots/media-01-admin-pickers.png)
 

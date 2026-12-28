@@ -193,3 +193,18 @@ test('admin HTTP: upload is JSON-only with its own size cap; /custom/ serves con
     server.close();
   }
 });
+
+test('admin save copies custom media into the static build folder it was given, and only that one', () => {
+  const pub = fs.mkdtempSync(path.join(tmp, 'pub-'));
+  const s = createStore({ contentDir: dir, outFile: out, mediaPublicDir: pub });
+  const { path: rel } = s.uploadMedia('trainers', 'riku.png', b64(trainerPng()));
+  const r = structuredClone(s.list().regions.find(x => x.id === 'shinobi'));
+  r.gyms[0].trainer = rel;
+  s.saveRegion('shinobi', r);
+  assert.ok(fs.readFileSync(`${pub}/custom/trainers/riku.png`).equals(trainerPng()), 'npm run serve sees the upload after a save');
+  assert.equal(createStore({ contentDir: dir, outFile: out }).list().regions.length > 0, true);
+  // A redirected outFile (tests, CONTENT_DIR/OUT_FILE runs) copies nowhere by default.
+  const before = fs.existsSync(path.join(path.dirname(path.dirname(out)), 'custom'));
+  store.saveRegion('shinobi', r);
+  assert.equal(fs.existsSync(path.join(path.dirname(path.dirname(out)), 'custom')), before);
+});
