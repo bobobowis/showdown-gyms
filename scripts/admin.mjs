@@ -13,7 +13,7 @@ import {
   ROOT, CONTENT_DIR, OUT_FILE, FX_DIR, ID, readContent, compile, writeContent, writeBuild, checkTeam, backdrops,
   teamPath, sortRegions, GYM_MEDIA_KEYS, validMedia,
 } from './content-lib.mjs';
-import { catalogs, checkMediaFile, sniff } from './media-lib.mjs';
+import { catalogs, checkMediaFile, sniff, copyMedia } from './media-lib.mjs';
 import { MEDIA_KINDS, BADGE_SHAPES } from '../src/media.js';
 
 const MIME = {
@@ -59,7 +59,12 @@ function cleanRegion(input, order, prev) {
  * Content operations on a directory. Each one builds the next state, compiles it and writes only if it is clean.
  * Returns { ok: true, changed } or throws HttpError(422) with { problems, teamProblems }.
  */
-export function createStore({ contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDir = FX_DIR } = {}) {
+export function createStore({
+  contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDir = FX_DIR,
+  // The static game (npm run serve) reads custom media from public/custom/: saves keep it in step, by default only when
+  // this admin writes the real public/ build (tests redirect outFile and must not touch it).
+  mediaPublicDir = path.resolve(outFile) === OUT_FILE ? path.dirname(path.dirname(OUT_FILE)) : null,
+} = {}) {
   const load = () => {
     const s = readContent(contentDir);
     if (s.parseErrors.length) throw new HttpError(500, 'content has unreadable files', { problems: s.parseErrors });
@@ -72,6 +77,7 @@ export function createStore({ contentDir = CONTENT_DIR, outFile = OUT_FILE, fxDi
     }
     const changed = writeContent(next, contentDir);
     writeBuild(content, outFile);
+    if (mediaPublicDir) copyMedia(contentDir, mediaPublicDir);
     return { ok: true, changed };
   }
   const requireId = (id, what) => { if (typeof id !== 'string' || !ID.test(id)) throw new HttpError(400, `${what} id must match [a-z0-9-]+`); };
