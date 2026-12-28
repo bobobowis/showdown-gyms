@@ -1,0 +1,54 @@
+{
+  "id": "pirates",
+  "name": "Open Sea Circuit",
+  "inspiredBy": "One Piece",
+  "color": "#2e86de",
+  "backdrop": "bg-beach.png",
+  "requires": {
+    "badges": 3
+  },
+  "blurb": "Island-hopping pirate crews racing across a stormy sea.",
+  "gyms": [
+    {
+      "id": "navigator",
+      "leader": "Mira",
+      "title": "The Pirate Navigator",
+      "badge": "Compass Badge",
+      "level": 55,
+      "intro": "I can read the weather like a map. And there's a storm coming for you.",
+      "win": "Fine, fine. But I'm charging you for the badge.",
+      "lose": "Right on course!",
+      "requires": [],
+      "team": "teams/pirates/navigator.txt"
+    },
+    {
+      "id": "swordsman",
+      "leader": "Jubei",
+      "title": "The Wandering Swordsman",
+      "badge": "Blade Badge",
+      "level": 60,
+      "requires": [
+        "navigator"
+      ],
+      "intro": "One blade, one goal. Draw.",
+      "win": "A fine duel. The badge is yours.",
+      "lose": "Sheathe your doubts and come back.",
+      "team": "teams/pirates/swordsman.txt"
+    },
+    {
+      "id": "rubbercaptain",
+      "leader": "Lucas",
+      "title": "The Carefree Captain",
+      "badge": "Straw Badge",
+      "level": 65,
+      "requires": [
+        "swordsman"
+      ],
+      "boss": true,
+      "intro": "Adventure awaits! Let's go, crew!",
+      "win": "You're strong! Wanna join my crew?",
+      "lose": "Back to the open sea!",
+      "team": "teams/pirates/rubbercaptain.txt"
+    }
+  ]
+}

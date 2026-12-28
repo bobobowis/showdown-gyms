@@ -1,0 +1,53 @@
+Thundurus @ Life Orb
+Ability: Prankster
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunderbolt
+- Focus Blast
+- Nasty Plot
+- Taunt
+
+Zekrom @ Life Orb
+Ability: Teravolt
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Bolt Strike
+- Outrage
+- Dragon Dance
+- Roost
+
+Zapdos @ Heavy-Duty Boots
+Ability: Static
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunderbolt
+- Heat Wave
+- Hurricane
+- Roost
+
+Raikou @ Choice Specs
+Ability: Pressure
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunderbolt
+- Shadow Ball
+- Extrasensory
+- Volt Switch
+
+Electivire @ Life Orb
+Ability: Motor Drive
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Wild Charge
+- Ice Punch
+- Cross Chop
+- Earthquake
+
+Ampharos @ Ampharosite
+Ability: Static
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+- Thunderbolt
+- Dragon Pulse
+- Focus Blast
+- Volt Switch

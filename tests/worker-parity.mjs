@@ -5,14 +5,17 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Dex, core } from '../scripts/sim-node.mjs';
+import { FIXTURE_CONTENT, fixtureCopy, startAdmin } from './fixtures.mjs';
 
 const puppeteer = createRequire(import.meta.url)('puppeteer-core');
-const BASE = process.env.URL || 'http://127.0.0.1:4802/';
+const fx = process.env.URL ? null : fixtureCopy('mgc-parity-');
+const started = fx && await startAdmin(fx);
+const BASE = process.env.URL || started.base;
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-const cases = [{ name: 'starter', text: fs.readFileSync('content/starter-team.txt', 'utf8') }];
-for (const dir of fs.readdirSync('content/teams')) {
-  for (const f of fs.readdirSync(`content/teams/${dir}`)) cases.push({ name: `${dir}/${f}`, text: fs.readFileSync(path.join('content/teams', dir, f), 'utf8') });
+const cases = [{ name: 'starter', text: fs.readFileSync(`${FIXTURE_CONTENT}/starter-team.txt`, 'utf8') }];
+for (const dir of fs.readdirSync(`${FIXTURE_CONTENT}/teams`)) {
+  for (const f of fs.readdirSync(`${FIXTURE_CONTENT}/teams/${dir}`)) cases.push({ name: `${dir}/${f}`, text: fs.readFileSync(path.join(FIXTURE_CONTENT, 'teams', dir, f), 'utf8') });
 }
 for (const s of Dex.species.all()) {
   const moves = Object.keys(Dex.species.getLearnsetData(s.id)?.learnset || Dex.species.getLearnsetData(toId(s.baseSpecies))?.learnset || {}).slice(0, 4);
@@ -33,6 +36,8 @@ const actual = await page.evaluate(async texts => {
   return out.map(d => (d.type === 'error' ? { error: d.message } : { ok: d.ok, problems: d.problems }));
 }, cases.map(c => c.text));
 await browser.close();
+started?.server.kill();
+if (fx) fs.rmSync(fx.tmp, { recursive: true, force: true });
 
 const bad = [];
 cases.forEach((c, i) => {

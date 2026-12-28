@@ -1,0 +1,35 @@
+Arbok @ Black Sludge
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Gunk Shot
+- Earthquake
+- Coil
+- Sucker Punch
+
+Jolteon @ Choice Specs
+Ability: Volt Absorb
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunderbolt
+- Shadow Ball
+- Volt Switch
+- Hyper Voice
+
+Honchkrow @ Life Orb
+Ability: Moxie
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Brave Bird
+- Sucker Punch
+- Heat Wave
+- Roost
+
+Crobat @ Leftovers
+Ability: Inner Focus
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Brave Bird
+- Cross Poison
+- U-turn
+- Roost

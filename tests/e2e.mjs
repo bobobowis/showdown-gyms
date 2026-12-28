@@ -4,9 +4,13 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import { fixtureCopy, startAdmin } from './fixtures.mjs';
 
 const puppeteer = createRequire(import.meta.url)('puppeteer-core');
-const BASE = process.env.URL || 'http://127.0.0.1:4802/';
+// Serves the built game (public/) with the fixture content; URL overrides with an already running server.
+const fx = process.env.URL ? null : fixtureCopy('mgc-e2e-');
+const started = fx && await startAdmin(fx);
+const BASE = process.env.URL || started.base;
 const SEED = process.env.SEED || '1,2,3,4';
 const OUT = process.env.SHOTS || 'artifacts';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -263,4 +267,6 @@ try {
   process.exitCode = 1;
 } finally {
   await browser.close();
+  started?.server.kill();
+  if (fx) fs.rmSync(fx.tmp, { recursive: true, force: true });
 }

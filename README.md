@@ -27,7 +27,8 @@ npm install
 npm run upstream     # clone + build the pinned upstream server and client into vendor/ (~2 min first time)
 npm run build        # validate content, bundle the sim worker and app, copy the renderer into public/ps/
 npm run serve        # http://127.0.0.1:4802
-npm test             # unit tests (Node) + browser e2e (needs the server running and Google Chrome)
+npm test             # unit tests (Node) + browser e2e (needs Google Chrome; they start their own server)
+                     # All tests run on tests/fixtures/content, not the live content/, so they pass with any content/, even none.
 ```
 
 `npm run test:e2e` checks the browser worker against the Node sim on 1,535 validations, then plays the whole flow
@@ -119,7 +120,7 @@ the static game (`npm run serve`) shows the files after a reload. Uploaded files
 ![Admin: leader team in the teambuilder](docs/screenshots/admin-04-teambuilder.png)
 ![Game after the edit](docs/screenshots/admin-05-game-shows-edit.png)
 
-Tests: `tests/unit/admin.test.mjs` (save and validation on a temp copy of `content/`, HTTP guards, no admin in the
+Tests: `tests/unit/admin.test.mjs` (save and validation on a temp copy of `tests/fixtures/content/`, HTTP guards, no admin in the
 build) and `npm run test:admin` (headless Chrome: edit a gym, build a leader team in the teambuilder, see it in the game, reorder, create and remove a region,
 starter team; screenshots `artifacts/admin-*.png`), `tests/unit/media.test.mjs` and `npm run test:media` (upload a
 sprite, badge and track in the admin, refuse bad uploads, then see them on cards, pre-battle, renderer and badge case and

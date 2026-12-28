@@ -3,11 +3,10 @@
 // legal one, reloads the game from the same server and sees the change; then reorders, creates and removes a region
 // and opens the starter team. Screenshots: artifacts/admin-*.png.
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { fixtureCopy, startAdmin } from './fixtures.mjs';
 
 const puppeteer = createRequire(import.meta.url)('puppeteer-core');
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -15,20 +14,9 @@ const OUT = process.env.SHOTS || 'artifacts';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 fs.mkdirSync(OUT, { recursive: true });
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mgc-admin-e2e-'));
-const contentDir = path.join(tmp, 'content');
-fs.cpSync(`${ROOT}/content`, contentDir, { recursive: true });
-const outFile = path.join(tmp, 'content.json');
+const { tmp, contentDir, outFile } = fixtureCopy('mgc-admin-e2e-');
 
-const server = spawn(process.execPath, ['scripts/admin.mjs'], {
-  cwd: ROOT, env: { ...process.env, PORT: '0', CONTENT_DIR: contentDir, OUT_FILE: outFile }, stdio: ['ignore', 'pipe', 'inherit'],
-});
-const BASE = await new Promise((resolve, reject) => {
-  let buf = '';
-  server.stdout.on('data', d => { buf += d; const m = /admin: (http:\/\/127\.0\.0\.1:\d+)\/admin/.exec(buf); if (m) resolve(`${m[1]}/`); });
-  server.on('exit', code => reject(new Error(`admin server exited ${code}`)));
-  setTimeout(() => reject(new Error('admin server did not start')), 60000);
-});
+const { server, base: BASE } = await startAdmin({ contentDir, outFile });
 
 const GOOD_TEAM = `Lucario @ Life Orb
 Ability: Inner Focus
