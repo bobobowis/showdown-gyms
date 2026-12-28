@@ -5,7 +5,7 @@ const { Battle, BattleSound, Dex, $ } = globalThis;
 import { applyAssets } from './assets.js';
 import { mediaUrls, initialsSvg } from './media.js';
 import { mountTeamEditor } from './teambuilder/embed.js';
-import { readVariants, applyToSpriteData, rendererCss, emptyCatalog, toID } from './variants.js';
+import { readVariants, applyToSpriteData, rendererCss, emptyCatalog, findSet, toID } from './variants.js';
 
 const SAVE_KEY = 'multiverse-gym-save-v1';
 const TYPE_COLORS = {
@@ -45,9 +45,9 @@ function variantOf(pokemon) {
   const p = target?.side && target.speciesForme ? target : pokemon;
   const sets = sideVariants[p.side.sideid];
   if (!sets) return null;
-  const forme = Dex.species.get(p.getSpeciesForme ? p.getSpeciesForme() : p.speciesForme);
-  const set = sets.find(v => v.id === toID(forme.name)) || sets.find(v => v.id === toID(forme.baseSpecies));
-  return set?.variant ? { variant: set.variant, id: toID(forme.name), baseId: set.id } : null;
+  const formeName = p.getSpeciesForme ? p.getSpeciesForme() : p.speciesForme;
+  const set = findSet(sets, p.name, formeName, n => Dex.species.get(n));
+  return set?.variant ? { variant: set.variant, id: toID(Dex.species.get(formeName).name), setId: set.id } : null;
 }
 const getSpriteData = Dex.getSpriteData.bind(Dex);
 Dex.getSpriteData = (pokemon, isFront, options) => {

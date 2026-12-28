@@ -1,6 +1,6 @@
 // Team import/validation and battle setup on top of the upstream sim. Takes the sim modules as arguments so the
 // same code runs in the browser worker (bundled) and in Node tests (vendor/pokemon-showdown/dist).
-import { carryVariants, variantProblems, emptyCatalog, toID } from '../variants.js';
+import { carryVariants, variantProblems, emptyCatalog } from '../variants.js';
 
 export const FORMAT = 'gen9multiversegym';
 
@@ -18,7 +18,7 @@ export function createCore({ Dex, Teams, TeamValidator }) {
     const sets = Teams.import(text);
     if (!sets || !sets.length) return { ok: false, problems: ['No Pokémon found. Paste a team in Showdown export format.'] };
     const problems = [...(TeamValidator.get(FORMAT).validateTeam(sets) || []),
-      ...(variants === false ? [] : variantProblems(text, variants || emptyCatalog(), id => toID(Dex.species.get(id).baseSpecies)))];
+      ...(variants === false ? [] : variantProblems(text, variants || emptyCatalog()))];
     return {
       ok: problems.length === 0,
       problems,

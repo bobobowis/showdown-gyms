@@ -172,13 +172,14 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
   parsers (sim `Teams.import`, client `Teams.import`) ignore unknown lines, so the text still imports in Showdown;
   their exports drop it, so `src/variants.js` `carryVariants()` puts it back after each export (the sim worker's
   `importTeam`, the teambuilder frame's `tb:change`). Variants are keyed by species id (Species Clause makes it unique
-  in a team; it survives reordering in the editor).
+  in a team; it survives reordering in the editor). Sets split like the sim's import: a blank or `---` line.
 - Recolours are numbers only (hue -180..180, saturation and brightness 0..300 %); the filter string is built in code,
   so no CSS comes from content or pasted text. An unknown variant, or `Custom` without a file, is a validation problem
   in the game, the admin and `npm run content`.
 - Battle renderer, no upstream file changed: `Dex.getSpriteData` is wrapped (as `resolveAvatar` is). For a `Pokemon`
-  it looks up the set by side and species (forme, then base species: Mega Evolution keeps the variant; Transform
-  uses the target's). A custom sprite swaps `url`, `w`, `h` (size read from the PNG/GIF header, longest side capped at
+  it finds the set by side (`findSet`): by name (nickname, or the base species the sim names an un-nicknamed set), then
+  by the forme shown, the forme it changes from (Tera, Zen, Bond), its base species, or the only set of that base
+  species (team preview wildcards like `Urshifu-*`). Transform uses the target's set. A custom sprite swaps `url`, `w`, `h` (size read from the PNG/GIF header, longest side capped at
   192 px); a recolour appends a fragment `#mgc-v=<id>` to the URL and a generated stylesheet matches
   `img[src$="#mgc-v=<id>"]`. Every `<img>` upstream builds for a Pokémon (team preview, switch-in, `reset`,
   `animTransform`, `removeTransform`) gets its `src` from that sprite data, so the filter follows through animations and

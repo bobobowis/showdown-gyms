@@ -433,7 +433,15 @@ function renderVariants() {
     e.preventDefault();
     read();
     const recolours = {};
-    for (const { id, ...r } of recolourDraft) recolours[id || slug(r.name) || `recolour-${Object.keys(recolours).length + 1}`] = r;
+    // Existing ids first; a new row gets an id from its name that no other row uses (never overwrites one).
+    for (const { id, ...r } of recolourDraft) if (id) recolours[id] = r;
+    for (const { id, ...r } of recolourDraft) {
+      if (id) continue;
+      const stem = slug(r.name) || 'recolour';
+      let key = stem;
+      for (let n = 2; key in recolours; n++) key = `${stem}-${n}`;
+      recolours[key] = r;
+    }
     result = await api('PUT', '/api/recolours', { recolours });
     if (result.ok) { await load(); recolourDraft = null; result.message = 'Recolours saved'; }
     render();

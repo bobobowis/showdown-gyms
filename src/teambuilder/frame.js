@@ -39,8 +39,8 @@ Dex.getTeambuilderSprite = (set, ...rest) => {
   const style = getTeambuilderSprite(set, ...rest);
   if (!set?.species) return style;
   const sp = Dex.species.get(set.species);
-  const v = readVariants(lastText).find(x => x.id === toID(sp.name) || x.id === toID(sp.baseSpecies));
-  return v?.variant ? applyToTeambuilderStyle(style, { variant: v.variant, id: toID(sp.name), baseId: v.id }, catalog, customUrl) : style;
+  const v = readVariants(lastText).find(x => x.id === toID(sp.name));
+  return v?.variant ? applyToTeambuilderStyle(style, { variant: v.variant, id: v.id }, catalog, customUrl) : style;
 };
 
 const team = { name: 'Team', format: FORMAT, packedTeam: '', key: 'gym', urlKey: '', folder: '', iconCache: null, isBox: false };

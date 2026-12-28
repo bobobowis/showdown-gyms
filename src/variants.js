@@ -24,29 +24,33 @@ const SHINY_LINE = /^\s*Shiny(:\s*Yes)?\s*$/i;
 // Lines that come after the header fields in a Showdown export: a Variant line goes before the first of them.
 const BODY_LINE = /^\s*(EVs:|IVs:|[A-Za-z]+ Nature|[-~])/;
 
-/** Species of a set's first line ("Nick (Species) (F) @ Item" → "Species"). */
-export function lineSpecies(line) {
+/** Nickname and species of a set's first line ("Nick (Species) (F) @ Item" → { name: 'Nick', species: 'Species' }). */
+export function lineNames(line) {
   let s = String(line).split(' @ ')[0].trim();
   s = s.replace(/ \((M|F)\)$/, '');
-  const m = /\(([^()]+)\)$/.exec(s);
-  return (m ? m[1] : s).trim();
+  const m = /^(.*)\(([^()]+)\)$/.exec(s);
+  return m ? { name: m[1].trim(), species: m[2].trim() } : { name: '', species: s.trim() };
 }
+export const lineSpecies = line => lineNames(line).species;
 
-// Splits export text into sets the way upstream import does: a blank line or a "=== team ===" header ends a set.
+// Splits export text into sets the way the upstream sim's Teams.import does: a blank or "---" line ends a set, a
+// "=== team ===" header line is skipped.
 function parse(text) {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
   const sets = [];
   let cur = null;
   lines.forEach((line, i) => {
-    if (!line.trim() || /^\s*===/.test(line)) { cur = null; return; }
-    if (!cur) { cur = { first: i, lines: [i], species: lineSpecies(line) }; sets.push(cur); return; }
+    const t = line.trim();
+    if (!t || t === '---') { cur = null; return; }
+    if (t.startsWith('===')) return;
+    if (!cur) { cur = { first: i, lines: [i], ...lineNames(line) }; sets.push(cur); return; }
     cur.lines.push(i);
   });
   return { lines, sets };
 }
 
 /**
- * Variants of a team text, in set order: [{ species, id, shiny, variant }]; id = species id (the key: Species Clause
+ * Variants of a team text, in set order: [{ species, name, id, shiny, variant }]; name = nickname or ''; id = species id (the key: Species Clause
  * makes it unique within a team, and it survives reordering sets in the editor); variant = the Variant line as written,
  * or null.
  */
@@ -59,7 +63,7 @@ export function readVariants(text) {
       if (v) variant = v[1] || null;
       if (SHINY_LINE.test(lines[i])) shiny = true;
     }
-    return { species: s.species, id: toID(s.species), shiny, variant };
+    return { species: s.species, name: s.name, id: toID(s.species), shiny, variant };
   });
 }
 
@@ -116,6 +120,7 @@ export function checkRecolours(data) {
   if (data === undefined) return [];
   if (!data || typeof data !== 'object' || Array.isArray(data)) return ['must be an object of recolours by id'];
   const out = [], names = new Set();
+  const ids = new Set(Object.keys(data).map(toID));
   for (const [id, r] of Object.entries(data)) {
     const w = `"${id}"`;
     if (!RECOLOUR_ID.test(id)) out.push(`${w}: id must match [a-z0-9-] (up to 32 characters)`);
@@ -124,6 +129,7 @@ export function checkRecolours(data) {
     const key = toID(r.name);
     if (RESERVED.includes(key) || RESERVED.includes(id)) out.push(`${w}: "${r.name}" is reserved (${RESERVED.join(', ')})`);
     if (names.has(key)) out.push(`${w}: name "${r.name}" is used twice`);
+    else if (key !== toID(id) && ids.has(key)) out.push(`${w}: name "${r.name}" is another recolour's id`);
     names.add(key);
     for (const [k, [lo, hi]] of Object.entries(RECOLOUR_LIMITS)) {
       if (r[k] === undefined) continue;
@@ -155,18 +161,21 @@ export function resolveVariant(value, catalog = emptyCatalog()) {
   return { kind: 'unknown' };
 }
 
-/** Custom sprite entry for a species id (its own file, else its base species' when given). */
-export const customSprite = (catalog, id, baseId) => catalog?.sprites?.[id] || (baseId && catalog?.sprites?.[baseId]) || null;
+/**
+ * Custom sprite entry: the file of the forme shown (`id`, e.g. a Mega), else the file of the set's own species (`setId`).
+ * A set's `Variant: Custom` needs the file of its own species.
+ */
+export const customSprite = (catalog, id, setId) => catalog?.sprites?.[id] || (setId && catalog?.sprites?.[setId]) || null;
 
-/** Problems of a team's Variant lines against a catalog; [] when fine. baseOf(speciesId) → base species id (optional). */
-export function variantProblems(text, catalog = emptyCatalog(), baseOf = () => null) {
+/** Problems of a team's Variant lines against a catalog; [] when fine. */
+export function variantProblems(text, catalog = emptyCatalog()) {
   const out = [];
   for (const v of readVariants(text)) {
     if (!v.variant) continue;
     const r = resolveVariant(v.variant, catalog);
     const known = [...Object.values(catalog.recolours || {}).map(x => x.name), CUSTOM_VARIANT].join(', ');
     if (r?.kind === 'unknown') out.push(`${v.species}: unknown sprite variant "${v.variant}" (known: ${known})`);
-    else if (r?.kind === 'custom' && !customSprite(catalog, v.id, baseOf(v.id))) out.push(`${v.species}: "Variant: Custom" needs content/sprites/${v.id}.png or .gif`);
+    else if (r?.kind === 'custom' && !customSprite(catalog, v.id)) out.push(`${v.species}: "Variant: Custom" needs content/sprites/${v.id}.png or .gif`);
   }
   return out;
 }
@@ -192,7 +201,7 @@ export function applyToSpriteData(sd, info, isFront, catalog, customUrl) {
   const out = { ...sd };
   const r = resolveVariant(info.variant, catalog);
   if (r?.kind === 'custom') {
-    const s = customSprite(catalog, info.id, info.baseId);
+    const s = customSprite(catalog, info.id, info.setId);
     if (s) {
       const back = !isFront && s.back;
       const box = spriteBox(back ? s.bw : s.w, back ? s.bh : s.h);
@@ -217,7 +226,7 @@ export function applyToTeambuilderStyle(style, info, catalog, customUrl) {
   const r = resolveVariant(info.variant, catalog);
   let out = style;
   if (r?.kind === 'custom') {
-    const s = customSprite(catalog, info.id, info.baseId);
+    const s = customSprite(catalog, info.id, info.setId);
     if (!s) return style;
     const k = Math.min(1, TB_SIDE / Math.max(s.w, s.h, 1));
     out = out.replace(/background-image:url\([^)]*\)/, `background-image:url(${customUrl(s.front)})`)
@@ -233,3 +242,21 @@ export function applyToTeambuilderStyle(style, info, catalog, customUrl) {
 export const TEAMBUILDER_CSS = `[style*="--mgc-bg"]{isolation:isolate}
 [style*="--mgc-bg"]:not([style*="position:absolute"]){position:relative}
 [style*="--mgc-bg"]::before{content:"";position:absolute;inset:0;background-image:var(--mgc-bg);background-position:inherit;background-repeat:no-repeat;background-size:inherit;filter:var(--mgc-filter);pointer-events:none;z-index:-1}`;
+
+/**
+ * The set a battle Pokémon came from, among one side's readVariants(): by name (nickname, or the base species the sim
+ * names an un-nicknamed set; Nickname Clause keeps it unique), then by species: the forme shown, the forme it changes
+ * from (Tera, Zen, Bond: battleOnly / changesFrom), its base species, or the only set of that base species (team
+ * preview's wildcard formes such as "Urshifu-*"). species(name) → { name, baseSpecies, battleOnly, changesFrom }.
+ */
+export function findSet(sets, pokemonName, formeName, species) {
+  if (!sets?.length) return null;
+  const nameOf = v => v.name || species(v.species).baseSpecies || v.species;
+  const byName = pokemonName && sets.find(v => toID(nameOf(v)) === toID(pokemonName));
+  if (byName) return byName;
+  const f = species(String(formeName || '').replace(/-\*$/, ''));
+  const from = [].concat(f.battleOnly || [], f.changesFrom || []).map(toID);
+  const same = sets.filter(v => toID(species(v.species).baseSpecies) === toID(f.baseSpecies));
+  return sets.find(v => v.id === toID(f.name)) || sets.find(v => from.includes(v.id))
+    || sets.find(v => v.id === toID(f.baseSpecies)) || (same.length === 1 ? same[0] : null);
+}

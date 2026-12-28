@@ -122,7 +122,7 @@ export function createStore({
       }
       const problems = checkMediaFile(rel, kind, { size: bytes.length, head: bytes.subarray(0, 32) });
       if (kind === 'sprites' && !problems.length) {
-        const s = load();
+        const s = readContent(contentDir);
         const { problems: sp } = variantCatalog({ ...s, media: { ...s.media, [rel]: { size: bytes.length, head: bytes.subarray(0, 32) } } });
         problems.push(...sp.filter(p => p.startsWith(`${rel}:`)));
       }
@@ -131,13 +131,24 @@ export function createStore({
       const tmp = `${contentDir}/${rel}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, bytes);
       fs.renameSync(tmp, `${contentDir}/${rel}`);
+      if (kind === 'sprites') {
+        // One file per sprite: the same sprite in the other format would win or lose silently, so it goes.
+        const base = rel.replace(/\.[a-z]+$/, '');
+        for (const ext of MEDIA_KINDS.sprites.exts) if (ext !== type) fs.rmSync(`${contentDir}/${base}.${ext}`, { force: true });
+        // Used at once (sets pick it by species): rebuild the game's catalog and its public/custom copy now.
+        const { problems, content } = compile(readContent(contentDir), { fxDir });
+        if (!problems.length) { writeBuild(content, outFile); if (mediaPublicDir) copyMedia(contentDir, mediaPublicDir); }
+      }
       return { ok: true, path: rel };
     },
-    validate(text) { return checkTeam(String(text ?? ''), variantCatalog(load()).catalog); },
+    // Reads what parses: an unreadable file elsewhere must not stop team checks (list() shows it as a problem).
+    validate(text) { return checkTeam(String(text ?? ''), variantCatalog(readContent(contentDir)).catalog); },
     /** Replaces the sprite recolours (content/variants.json); refused when a team uses a recolour that would go. */
     saveRecolours(recolours) {
       if (!recolours || typeof recolours !== 'object' || Array.isArray(recolours)) throw new HttpError(400, 'recolours must be an object');
-      return commit({ ...load(), variants: recolours });
+      // A broken variants.json is what this replaces, so its parse error does not block the save.
+      const s = readContent(contentDir);
+      return commit({ ...s, parseErrors: s.parseErrors.filter(p => !p.startsWith('variants.json')), variants: recolours });
     },
     /** Creates (create = true) or replaces a region with its gyms and their team texts (gym.teamText). */
     saveRegion(id, input, { create = false } = {}) {

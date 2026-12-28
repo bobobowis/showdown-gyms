@@ -193,7 +193,7 @@ try {
   assert.deepEqual(readVariants(team).filter(v => v.variant || v.shiny).map(v => [v.id, v.shiny, v.variant]),
     [['garchomp', false, 'Custom'], ['scizor', true, 'Glow']]);
   const exportText = await page.$eval('[data-testid="team-text"]', el => el.value);
-  assert.deepEqual(readVariants(exportText).find(v => v.id === 'scizor'), { species: 'Scizor', id: 'scizor', shiny: true, variant: 'Glow' }, 'Showdown text export carries them');
+  assert.deepEqual(readVariants(exportText).find(v => v.id === 'scizor'), { species: 'Scizor', name: '', id: 'scizor', shiny: true, variant: 'Glow' }, 'Showdown text export carries them');
   await gameFrame.waitForFunction(() => [...document.querySelectorAll('[style*="background-image"]')].some(e => /custom\/sprites\/garchomp\.png/.test(e.getAttribute('style'))));
   await page.$eval('[data-testid="variant-strip"]', el => el.scrollIntoView({ block: 'end' }));
   await shot('variants-03-game-teambuilder', false);

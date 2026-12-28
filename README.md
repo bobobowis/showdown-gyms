@@ -114,8 +114,9 @@ Jolly Nature
 - `content/variants.json`: recolours by id (`[a-z0-9-]`): `name` (what `Variant:` names, case ignored), `hue` in degrees
   (-180 to 180), `saturation` and `brightness` in % (0 to 300, 100 = unchanged). `Custom`, `Shiny`, `None` and `Normal`
   are reserved. Shiny and a recolour combine; a recolour also applies over a custom sprite.
-- Custom sprite files are named after the upstream species id (`rotomwash.png`, `charizardmegax.gif`); a Mega without
-  its own file uses its base species' file. `npm run content` refuses an unknown species name, a back without a front,
+- Custom sprite files are named after the upstream species id of the set (`rotomwash.png`, not `rotom.png`); a forme it
+  changes into in battle (`charizardmegax.gif`) is used when present, else the set's file. A new upload replaces the
+  species' file, in either format. `npm run content` refuses an unknown species name, a back without a front,
   a bad file, and any team naming an unknown variant or `Custom` without a file.
 - The `Variant:` line is ours: Showdown ignores it on import (so the text still works there) and drops it on export.
   The game and the admin put it back after every validation and teambuilder edit, so it stays with the team: in the

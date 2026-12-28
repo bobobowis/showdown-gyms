@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Teams, core } from '../../scripts/sim-node.mjs';
+import { Teams, core, Dex } from '../../scripts/sim-node.mjs';
 import { createStore } from '../../scripts/admin.mjs';
 import { readContent, compile, variantCatalog, CONTENT_DIR } from '../../scripts/content-lib.mjs';
 import { imageSize, sniff } from '../../scripts/media-lib.mjs';
 import {
   readVariants, writeVariants, carryVariants, checkRecolours, recolourFilter, resolveVariant, variantProblems,
-  rendererCss, applyToSpriteData, applyToTeambuilderStyle, lineSpecies, spriteBox, MARK, SPRITE_MAX_SIDE,
+  rendererCss, applyToSpriteData, applyToTeambuilderStyle, lineSpecies, spriteBox, findSet, MARK, SPRITE_MAX_SIDE,
 } from '../../src/variants.js';
 import { png, trainerPng } from '../media-fixtures.mjs';
 
@@ -58,10 +58,15 @@ test('readVariants: per set, keyed by species id, nickname and gender ignored', 
   assert.equal(lineSpecies('Tentacle (Rotom-Wash) (F) @ Leftovers'), 'Rotom-Wash');
   assert.equal(lineSpecies('Mr. Mime'), 'Mr. Mime');
   assert.deepEqual(readVariants(TEAM), [
-    { species: 'Garchomp', id: 'garchomp', shiny: true, variant: 'Shadow' },
-    { species: 'Rotom-Wash', id: 'rotomwash', shiny: false, variant: 'Custom' },
-    { species: 'Scizor', id: 'scizor', shiny: false, variant: null },
+    { species: 'Garchomp', name: '', id: 'garchomp', shiny: true, variant: 'Shadow' },
+    { species: 'Rotom-Wash', name: 'Tentacle', id: 'rotomwash', shiny: false, variant: 'Custom' },
+    { species: 'Scizor', name: '', id: 'scizor', shiny: false, variant: null },
   ]);
+  // Same separators as the sim's Teams.import: "---" ends a set, "=== team ===" lines are skipped.
+  const dashed = 'Pikachu\nVariant: Shadow\n---\nGarchomp\nVariant: Frost';
+  assert.equal(Teams.import(dashed).length, 2);
+  assert.deepEqual(readVariants(dashed).map(v => [v.id, v.variant]), [['pikachu', 'Shadow'], ['garchomp', 'Frost']]);
+  assert.deepEqual(readVariants('=== [gen9] Team ===\n\nPikachu\nVariant: Shadow').map(v => [v.id, v.variant]), [['pikachu', 'Shadow']]);
 });
 
 test('Variant line survives upstream: ignored by the sim import, put back after its export, in set order', () => {
@@ -108,6 +113,7 @@ test('core.importTeam: variants are checked against the catalog and kept in the 
 test('recolours: numbers only, ranges, reserved and duplicate names; filter clamps', () => {
   assert.deepEqual(checkRecolours(undefined), []);
   assert.deepEqual(checkRecolours(CATALOG.recolours), []);
+  assert.match(checkRecolours({ frost: { name: 'Ice' }, ice: { name: 'Frost' } }).join(), /name "Frost" is another recolour's id/);
   const p = checkRecolours({ 'Bad Id': { name: 'X' }, a: { name: 'Shiny' }, b: { name: 'Dup' }, c: { name: 'dup', hue: 999 }, d: { name: 'D', filter: 'url(x)' }, e: 'x' }).join('\n');
   for (const re of [/"Bad Id": id must match/, /"a": "Shiny" is reserved/, /"c": name "dup" is used twice/, /"c": "hue" must be a number -180 to 180/, /"d": unknown field "filter"/, /"e": must be an object/]) assert.match(p, re);
   assert.deepEqual(checkRecolours([]), ['must be an object of recolours by id']);
@@ -125,8 +131,8 @@ test('renderer sprite data: recolour marks the URL, custom swaps image and size 
   const rec = applyToSpriteData(sd, { variant: 'Shadow', id: 'garchomp' }, true, CATALOG, r => `/c/${r}`);
   assert.equal(rec.url, `https://cdn/sprites/ani-shiny/garchomp.gif${MARK}shadow`);
   assert.equal(applyToSpriteData(rec, { variant: 'Shadow', id: 'garchomp' }, true, CATALOG, String).url, rec.url, 'idempotent');
-  const custom = applyToSpriteData(sd, { variant: 'Custom', id: 'garchompmega', baseId: 'garchomp' }, false, CATALOG, r => `/c/${r}`);
-  assert.deepEqual([custom.url, custom.w, custom.h], ['/c/sprites/garchomp.png', SPRITE_MAX_SIDE, SPRITE_MAX_SIDE / 2], 'mega falls back to the base species sprite; back uses front');
+  const custom = applyToSpriteData(sd, { variant: 'Custom', id: 'garchompmega', setId: 'garchomp' }, false, CATALOG, r => `/c/${r}`);
+  assert.deepEqual([custom.url, custom.w, custom.h], ['/c/sprites/garchomp.png', SPRITE_MAX_SIDE, SPRITE_MAX_SIDE / 2], 'a Mega without its own file uses its set\'s sprite; back uses front');
   assert.deepEqual(spriteBox(40, 60), { w: 40, h: 60 });
   assert.deepEqual(applyToSpriteData(sd, { variant: 'Custom', id: 'scizor' }, true, CATALOG, String), sd, 'no custom file: provider sprite');
   assert.equal(applyToSpriteData(sd, null, true, CATALOG, String), sd);
@@ -208,4 +214,32 @@ test('admin: recolours saved to variants.json (validated), a recolour in use can
   assert.throws(() => store.uploadMedia('sprites', 'notamon', b64(sprite())), e => e.status === 422 && /upstream species id/.test(e.message));
   assert.throws(() => store.uploadMedia('sprites', 'arbok', b64(trainerPng().subarray(0, 20))), e => e.status >= 400);
   assert.throws(() => store.uploadMedia('sprites', 'arbok', b64(Buffer.from('OggS\0\x02xxxxxxxxxxxx'))), e => e.status === 422 && /png\/gif/.test(e.message));
+});
+
+test('findSet: a battle Pokémon finds its set by name, through forme changes, Tera and team preview wildcards', () => {
+  const sets = readVariants(`Kage (Greninja-Bond)\nVariant: Shadow\n\nOgerpon-Wellspring\nVariant: Frost\n\nUrshifu-Rapid-Strike\nVariant: Ember\n\nDarmanitan-Galar\nVariant: Shadow\n\nRotom-Wash\nVariant: Custom`);
+  const sp = n => Dex.species.get(n);
+  const find = (name, forme) => findSet(sets, name, forme, sp)?.id;
+  assert.equal(find('Kage', 'Greninja-Ash'), 'greninjabond', 'nickname');
+  assert.equal(find('Ogerpon', 'Ogerpon-Wellspring-Tera'), 'ogerponwellspring', 'un-nicknamed: the sim names it after the base species');
+  assert.equal(find('X', 'Ogerpon-Wellspring-Tera'), 'ogerponwellspring', 'Tera forme changes from the set species');
+  assert.equal(find('Y', 'Darmanitan-Galar-Zen'), 'darmanitangalar', 'Zen');
+  assert.equal(find('Urshifu-*', 'Urshifu-*'), 'urshifurapidstrike', 'team preview wildcard');
+  assert.equal(find('Rotom', 'Rotom-Wash'), 'rotomwash');
+  assert.equal(find('Pikachu', 'Pikachu'), undefined);
+  // Custom needs the set's own species file (no base-species fallback the renderer would not draw).
+  assert.match(variantProblems('Rotom-Wash\nVariant: Custom', { recolours: {}, sprites: { rotom: { front: 'sprites/rotom.png' } } }).join(), /needs content\/sprites\/rotomwash/);
+});
+
+test('admin: a sprite upload rebuilds the game catalog and replaces the other format; broken variants.json can be fixed', () => {
+  const out = path.join(dir, '..', `${path.basename(dir)}.json`);
+  store.uploadMedia('sprites', 'arbok', b64(sprite(40, 40)));
+  assert.equal(JSON.parse(fs.readFileSync(out, 'utf8')).media.variants.sprites.arbok.w, 40, 'game catalog rebuilt at once');
+  store.uploadMedia('sprites', 'arbok', b64(gif(70, 70)));
+  assert.equal(fs.existsSync(`${dir}/sprites/arbok.png`), false, 'png replaced by the gif');
+  assert.equal(JSON.parse(fs.readFileSync(out, 'utf8')).media.variants.sprites.arbok.front, 'sprites/arbok.gif');
+  fs.writeFileSync(`${dir}/variants.json`, '{ broken');
+  assert.ok(Array.isArray(store.validate('Arbok @ Black Sludge\nAbility: Intimidate\nEVs: 252 Atk\n- Gunk Shot').problems), 'validation still answers');
+  assert.deepEqual(store.saveRecolours({ shadow: { name: 'Shadow', hue: -60 } }).changed, ['variants.json']);
+  assert.equal(JSON.parse(fs.readFileSync(`${dir}/variants.json`, 'utf8')).shadow.hue, -60);
 });
