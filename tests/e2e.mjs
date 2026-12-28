@@ -147,13 +147,21 @@ try {
   // Play: pick the strongest move by base power x type effectiveness against the foe the renderer shows.
   const samples = [];
   let checkedDisplay = false, result = null, midShot = false;
-  // Fail on a battle that stops progressing, not on total time: performance.now() does not advance while the machine
-  // sleeps, so a test interrupted by system sleep resumes where it was instead of failing on wake.
-  const STALL_MS = 90_000;
-  let lastProgress = performance.now(), lastStep = -1;
-  while (!result && performance.now() - lastProgress < STALL_MS) {
+  // Fail on a battle that stops progressing (90 s without a new step, turn or log line) or never ends (15 min in all).
+  // Both use performance.now(), which does not advance while the machine sleeps, so a test interrupted by system
+  // sleep resumes where it was instead of failing on wake.
+  const STALL_MS = 90_000, BATTLE_MS = 15 * 60_000;
+  const battleStart = performance.now();
+  let lastProgress = battleStart, lastKey = '', stopped = null;
+  while (!result) {
+    const now = performance.now();
+    if (now - lastProgress >= STALL_MS) { stopped = `no progress for ${STALL_MS / 1000}s`; break; }
+    if (now - battleStart >= BATTLE_MS) { stopped = `battle still running after ${BATTLE_MS / 60_000} min`; break; }
     samples.push(await page.evaluate(() => ({ turn: __battle.turn, log: document.querySelectorAll('.battle-log .battle-history').length, step: __battle.currentStep })));
-    if (samples.at(-1).step !== lastStep) { lastStep = samples.at(-1).step; lastProgress = performance.now(); }
+    const s = samples.at(-1);
+    if (samples.length === 1) assert.equal(typeof s.step, 'number', 'renderer exposes battle.currentStep');
+    const key = `${s.step}/${s.turn}/${s.log}`;
+    if (key !== lastKey) { lastKey = key; lastProgress = performance.now(); }
     result = await page.evaluate(() => document.querySelector('[data-testid="result"]')?.dataset.result || null);
     if (result) break;
     const ready = await page.$('[data-choice]:not([disabled])');
@@ -200,7 +208,7 @@ try {
     await new Promise(r => setTimeout(r, 250));
   }
   await shot('07-result');
-  assert.equal(result, 'win', `battle result: ${result}`);
+  assert.equal(result, 'win', `battle result: ${result}${stopped ? ` (${stopped})` : ''}`);
   assert.match(await page.$eval('[data-testid="result-badge"]', el => el.src), /^data:image\/svg\+xml/, 'won badge shown (generated)');
   assert.ok(checkedDisplay, 'species and moves checked');
 
