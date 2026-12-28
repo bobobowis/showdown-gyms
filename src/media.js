@@ -7,9 +7,11 @@ export const MEDIA_KINDS = {
   trainers: { exts: ['png', 'jpg', 'jpeg', 'webp'], maxBytes: 512 * 1024 },
   badges: { exts: ['png', 'jpg', 'jpeg', 'webp'], maxBytes: 512 * 1024 },
   music: { exts: ['mp3', 'ogg'], maxBytes: 8 * 1024 * 1024 },
+  // Custom monster sprites (src/variants.js): sprites/<species id>.png|gif, optional sprites/<species id>-back.png|gif.
+  sprites: { exts: ['png', 'gif'], maxBytes: 512 * 1024 },
 };
 /** A custom media path: `<kind>/<name>.<ext>`, name in [a-z0-9-]. */
-export const MEDIA_FILE = /^(trainers|badges|music)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]{3,4})$/;
+export const MEDIA_FILE = /^(trainers|badges|music|sprites)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]{3,4})$/;
 /** Where the build (and the admin server) serve content/<kind>/ files from, relative to the game page. */
 export const CUSTOM_PREFIX = 'custom/';
 

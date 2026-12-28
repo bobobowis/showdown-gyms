@@ -5,6 +5,7 @@ const { Battle, BattleSound, Dex, $ } = globalThis;
 import { applyAssets } from './assets.js';
 import { mediaUrls, initialsSvg } from './media.js';
 import { mountTeamEditor } from './teambuilder/embed.js';
+import { readVariants, applyToSpriteData, rendererCss, emptyCatalog, toID } from './variants.js';
 
 const SAVE_KEY = 'multiverse-gym-save-v1';
 const TYPE_COLORS = {
@@ -29,6 +30,32 @@ const media = mediaUrls(assetCtx);
 const MEDIA = content.media || { upstreamTrainers: [], tracks: {}, custom: { trainers: [] } };
 const PLAYER_COLOR = '#4f8cff';
 
+// ---------- sprite variants (src/variants.js) ----------
+// The renderer draws every monster sprite from Dex.getSpriteData(pokemon, …): shiny comes from the sim's details
+// (upstream), and this wrapper applies a set's Variant line on top: a custom sprite swaps the image, a recolour marks
+// the URL so the stylesheet below filters it (every copy upstream makes of the <img>, through switches, forme changes
+// and animations, keeps the URL and so the filter).
+const VARIANTS = MEDIA.variants || emptyCatalog();
+document.head.append(Object.assign(document.createElement('style'), { id: 'sprite-variants', textContent: rendererCss(VARIANTS) }));
+const customUrl = rel => `${assetCtx.base}custom/${rel.split('/').map(encodeURIComponent).join('/')}`;
+let sideVariants = {}; // { p1: readVariants(player team), p2: readVariants(leader team) } for the running battle
+function variantOf(pokemon) {
+  if (!pokemon || typeof pokemon !== 'object' || !pokemon.side || !pokemon.speciesForme) return null;
+  const target = pokemon.volatiles?.transform?.[1]; // Transform/Imposter: drawn as the target, so with its variant
+  const p = target?.side && target.speciesForme ? target : pokemon;
+  const sets = sideVariants[p.side.sideid];
+  if (!sets) return null;
+  const forme = Dex.species.get(p.getSpeciesForme ? p.getSpeciesForme() : p.speciesForme);
+  const set = sets.find(v => v.id === toID(forme.name)) || sets.find(v => v.id === toID(forme.baseSpecies));
+  return set?.variant ? { variant: set.variant, id: toID(forme.name), baseId: set.id } : null;
+}
+const getSpriteData = Dex.getSpriteData.bind(Dex);
+Dex.getSpriteData = (pokemon, isFront, options) => {
+  const sd = getSpriteData(pokemon, isFront, options);
+  const info = variantOf(pokemon);
+  return info ? applyToSpriteData(sd, info, isFront, VARIANTS, customUrl) : sd;
+};
+
 // ---------- save ----------
 function loadSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; }
@@ -51,7 +78,7 @@ let vSeq = 0;
 const vPending = new Map();
 validator.onmessage = ({ data }) => { vPending.get(data.id)?.(data); vPending.delete(data.id); };
 const ask = (msg) => new Promise(res => { const id = ++vSeq; vPending.set(id, res); validator.postMessage({ ...msg, id }); });
-const validateText = text => ask({ type: 'validate', text });
+const validateText = text => ask({ type: 'validate', text, variants: VARIANTS });
 
 if (!save.team || !save.species.length) {
   const r = await validateText(content.starterTeam);
@@ -216,6 +243,7 @@ async function renderTeam() {
   let text = save.team;
   let seq = 0;
   const showStatus = (r) => {
+    if (!q('#save')) return; // left the page while a check was running
     q('#save').disabled = !r?.ok || r.exported === save.team;
     q('#status').innerHTML = !r ? '<span class="muted">Checking…</span>'
       : r.ok ? (r.exported === save.team
@@ -246,7 +274,7 @@ async function renderTeam() {
     showStatus(r);
     return true;
   };
-  editor = mountTeamEditor(q('#team-editor'), { text, onChange: t => changed(t, { fromEditor: true }) });
+  editor = mountTeamEditor(q('#team-editor'), { text, variants: VARIANTS, onChange: t => changed(t, { fromEditor: true }) });
   textBox.value = text;
   check(text);
   q('#save').onclick = async () => saveTeam(latestFor === text ? latest : await check(text));
@@ -280,6 +308,7 @@ function startBattle(gym) {
   stopBattle();
   AVATARS['mgc-player'] = media.trainerOrInitials(save.avatar, save.name, PLAYER_COLOR);
   AVATARS['mgc-leader'] = media.trainerOrInitials(gym.trainer, gym.leader, gym.region.color);
+  sideVariants = { p1: readVariants(save.team), p2: readVariants(gym.teamText) };
   app.innerHTML = `${header(`${h(gym.region.name)} / ${h(gym.leader)}`)}
     <div class="battle-area">
       <div><div class="battle" style="--bd:url('ps/fx/${h(gym.region.backdrop)}')"></div></div>

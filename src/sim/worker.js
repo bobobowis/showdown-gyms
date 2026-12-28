@@ -42,7 +42,7 @@ async function pumpAI(stream) {
 self.onmessage = ({ data }) => {
   try {
     if (data.type === 'validate') {
-      const r = core.importTeam(data.text);
+      const r = core.importTeam(data.text, { variants: data.variants });
       postMessage({ type: "validated", id: data.id, ok: r.ok, problems: r.problems, exported: r.exported, species: r.species, sets: r.sets });
     } else if (data.type === "fromSets") {
       const r = core.importTeam(Teams.export(data.sets));

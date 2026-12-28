@@ -164,3 +164,29 @@ Pick: **embed the upstream battle renderer** (the exact script set that replay.p
 - Admin uploads go as base64 JSON (the JSON-only rule is the admin's CSRF guard) with a body cap sized for 8 MB audio.
   The server derives the file name and checks the type from the bytes and the size; `compile()` checks every picked file
   again on save and on `npm run content`.
+
+## 9. Monster sprite variants (2026-12-28)
+
+- A set carries its variant in Showdown text: upstream `Shiny: Yes`, plus our `Variant: <name>` line (a recolour from
+  `content/variants.json`, or `Custom` = `content/sprites/<species id>.png|gif`, optional `-back`). Both upstream
+  parsers (sim `Teams.import`, client `Teams.import`) ignore unknown lines, so the text still imports in Showdown;
+  their exports drop it, so `src/variants.js` `carryVariants()` puts it back after each export (the sim worker's
+  `importTeam`, the teambuilder frame's `tb:change`). Variants are keyed by species id (Species Clause makes it unique
+  in a team; it survives reordering in the editor).
+- Recolours are numbers only (hue -180..180, saturation and brightness 0..300 %); the filter string is built in code,
+  so no CSS comes from content or pasted text. An unknown variant, or `Custom` without a file, is a validation problem
+  in the game, the admin and `npm run content`.
+- Battle renderer, no upstream file changed: `Dex.getSpriteData` is wrapped (as `resolveAvatar` is). For a `Pokemon`
+  it looks up the set by side and species (forme, then base species: Mega Evolution keeps the variant; Transform
+  uses the target's). A custom sprite swaps `url`, `w`, `h` (size read from the PNG/GIF header, longest side capped at
+  192 px); a recolour appends a fragment `#mgc-v=<id>` to the URL and a generated stylesheet matches
+  `img[src$="#mgc-v=<id>"]`. Every `<img>` upstream builds for a Pokémon (team preview, switch-in, `reset`,
+  `animTransform`, `removeTransform`) gets its `src` from that sprite data, so the filter follows through animations and
+  forme changes. The fragment does not change the request: the provider sees the plain sprite URL.
+- Shiny is upstream end to end: sim details `, shiny` → `pokemon.shiny` → the provider's `*-shiny/` folder. The sim
+  hides Shiny in team preview (`details.replace(', shiny', '')`), so a shiny set looks normal there until it switches in.
+- Teambuilder (unmodified upstream editor): the frame wraps `Dex.getTeambuilderSprite`. That style is a background
+  image on the whole set form, so a filter there would recolour the form; instead the image moves to a CSS variable and
+  a `::before` layer behind the form's content draws it filtered. A strip under the editor (`src/teambuilder/embed.js`,
+  shared by the game and the admin) edits Shiny and Variant per set.
+- Not covered: the small Pokémon icons (team preview chips, the HP bar's icon sheet) stay unrecoloured.

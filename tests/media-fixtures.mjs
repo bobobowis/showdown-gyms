@@ -46,3 +46,19 @@ export const badgePng = ([r, g, b] = [230, 180, 30]) => png(64, 64, (x, y) => {
 export const oggBytes = (size = 2048) => Buffer.concat([Buffer.from('OggS\0\x02', 'latin1'), Buffer.alloc(size - 6)]);
 /** Bytes that sniff as MP3 (an ID3v2 tag header) followed by padding. */
 export const mp3Bytes = (size = 2048) => Buffer.concat([Buffer.from('ID3\x04\0\0\0\0\0\0', 'latin1'), Buffer.alloc(size - 10)]);
+
+/**
+ * An original monster stand-in (blob body, eyes, two-tone belly) for sprite tests, size×size px. `[r, g, b]` is the body
+ * colour, so a recolour or a "shiny" fixture is visible in screenshots. No game art.
+ */
+export const monsterPng = ([r, g, b] = [70, 150, 230], size = 96) => png(size, size, (px, py) => {
+  const x = px * 96 / size, y = py * 96 / size;
+  const body = ((x - 48) / 34) ** 2 + ((y - 56) / 30) ** 2 < 1;
+  const ear = (Math.abs(x - 30) < 7 || Math.abs(x - 66) < 7) && y > 14 && y < 34 + 0 * x && y > 14 + Math.abs(x - 48) * 0.1;
+  const eye = (x - 38) ** 2 + (y - 48) ** 2 < 16 || (x - 58) ** 2 + (y - 48) ** 2 < 16;
+  const belly = ((x - 48) / 18) ** 2 + ((y - 66) / 14) ** 2 < 1;
+  if (eye) return [20, 20, 30, 255];
+  if (belly) return [250, 235, 200, 255];
+  if (body || ear) return [r, g, b, 255];
+  return [0, 0, 0, 0];
+});

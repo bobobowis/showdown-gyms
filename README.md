@@ -53,6 +53,7 @@ the browser changed shape.
   teambuilder drops an explicit `Level: 100` (Showdown's default), so give such a gym level 100 instead.
 - `content/starter-team.txt`: the team a new save starts with.
 - `content/trainers/`, `content/badges/`, `content/music/`: custom gym media (see Gym media).
+- `content/variants.json`, `content/sprites/`: sprite recolours and custom monster sprites (see Sprite variants).
 
 Regions are shown in `order` (when set), then by `requires.badges`, then id. `npm run content` checks every file and validates every team with the upstream `TeamValidator` in the game format
 (`[Gen 9] Multiverse Gym` = upstream `Standard NatDex` rules plus Mega Malamar and Malamarite, which upstream marks as a later generation; `src/sim/custom-formats.cjs`). The player's team is
@@ -85,6 +86,55 @@ Each gym can name a trainer sprite, a badge image and battle music. All three ar
 ![Pre-battle](docs/screenshots/media-04-prebattle.png)
 ![Battle with a custom leader sprite](docs/screenshots/media-05-battle.png)
 ![Badge case](docs/screenshots/media-06-badge-case.png)
+
+## Sprite variants
+
+Any set, a leader's or the player's, can carry a sprite variant in its Showdown text:
+
+| Line | Variant | Sprite |
+|---|---|---|
+| `Shiny: Yes` | Showdown's own shiny | the asset provider's shiny sprite (`sprites/*-shiny/…`) |
+| `Variant: Shadow` | a recolour defined in `content/variants.json` | the provider's sprite under a CSS filter (hue, saturation, brightness) |
+| `Variant: Custom` | a custom sprite | `content/sprites/<species id>.png` or `.gif` (≤512 KB; optional `<species id>-back.png` for the back view, else the front is used) |
+
+```
+Garchomp @ Life Orb
+Ability: Rough Skin
+Shiny: Yes
+Variant: Shadow
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake
+```
+
+```json
+{ "shadow": { "name": "Shadow", "hue": -60, "saturation": 60, "brightness": 70 } }
+```
+
+- `content/variants.json`: recolours by id (`[a-z0-9-]`): `name` (what `Variant:` names, case ignored), `hue` in degrees
+  (-180 to 180), `saturation` and `brightness` in % (0 to 300, 100 = unchanged). `Custom`, `Shiny`, `None` and `Normal`
+  are reserved. Shiny and a recolour combine; a recolour also applies over a custom sprite.
+- Custom sprite files are named after the upstream species id (`rotomwash.png`, `charizardmegax.gif`); a Mega without
+  its own file uses its base species' file. `npm run content` refuses an unknown species name, a back without a front,
+  a bad file, and any team naming an unknown variant or `Custom` without a file.
+- The `Variant:` line is ours: Showdown ignores it on import (so the text still works there) and drops it on export.
+  The game and the admin put it back after every validation and teambuilder edit, so it stays with the team: in the
+  save (`localStorage`), in the Showdown text box and in `content/teams/*.txt`.
+- Where it shows: the battle renderer (team preview, the battle sprites front and back, through switches, Mega
+  Evolution and move animations) and the teambuilder's sprite. The strip under the teambuilder (game `#/team` and every
+  team editor in the admin) sets Shiny and the variant per set. Pokémon icons (small chips) stay as they are.
+- Admin, **Sprite variants**: add, edit and remove recolours with a preview (saved to `content/variants.json`, refused
+  while a team uses a recolour you remove), and upload custom sprites by species (png/gif ≤512 KB; a new upload for the
+  same species replaces the file and applies at once).
+- Shiny Pokémon look normal in team preview: the upstream sim hides Shiny there, as in Showdown.
+
+![Admin: sprite variants](docs/screenshots/variants-01-admin-variants.png)
+![Admin: leader team with Shiny + Shadow and a custom sprite](docs/screenshots/variants-02-admin-teambuilder.png)
+![Game teambuilder: player variants](docs/screenshots/variants-03-game-teambuilder.png)
+![Team preview with variants](docs/screenshots/variants-04-team-preview.png)
+![Battle: custom back sprite vs shiny + Shadow](docs/screenshots/variants-05-battle.png)
+
+The screenshots use drawn test sprites served as the `local` provider (`tests/variants-e2e.mjs`), not game art.
 
 ## Admin (local content editor)
 
@@ -124,7 +174,9 @@ Tests: `tests/unit/admin.test.mjs` (save and validation on a temp copy of `tests
 build) and `npm run test:admin` (headless Chrome: edit a gym, build a leader team in the teambuilder, see it in the game, reorder, create and remove a region,
 starter team; screenshots `artifacts/admin-*.png`), `tests/unit/media.test.mjs` and `npm run test:media` (upload a
 sprite, badge and track in the admin, refuse bad uploads, then see them on cards, pre-battle, renderer and badge case and
-check the music request; screenshots `artifacts/media-*.png`). None of them touches the repo's `content/`.
+check the music request; screenshots `artifacts/media-*.png`), `tests/unit/variants.test.mjs` and `npm run test:variants`
+(recolour and sprite in the admin, a leader with Shiny + recolour + custom sprite, player variants saved with the team,
+the renderer's filtered and shiny sprites; screenshots `artifacts/variants-*.png`). None of them touches the repo's `content/`.
 
 ## Assets
 
@@ -142,9 +194,10 @@ Move animations and battle backdrops (`fx/`) always come from the upstream clien
 ### Licensing of media
 
 No Nintendo, Game Freak or Creatures art or music ships with this repo: no Pokémon or trainer sprites, no badges, no
-battle music. The generated badges and initials are drawn in code (`src/media.js`); the test fixtures are drawn by the
+battle music. Recolours are CSS filters over whatever sprite the provider serves; custom monster sprites in
+`content/sprites/` are yours to supply. The generated badges and initials are drawn in code (`src/media.js`); the test fixtures are drawn by the
 tests. Upstream trainer sprites and tracks are only referenced by name and fetched through the provider you configure.
-Put files in `content/trainers/`, `content/badges/`, `content/music/` or `public/assets/` only if you own them or are
+Put files in `content/trainers/`, `content/badges/`, `content/music/`, `content/sprites/` or `public/assets/` only if you own them or are
 licensed to use them; they are published with the static site.
 
 ## Licence

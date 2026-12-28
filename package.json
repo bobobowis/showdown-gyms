@@ -8,11 +8,12 @@
     "build": "node scripts/content.mjs && node build.mjs",
     "serve": "npx --yes http-server public -p ${PORT:-4802} -c-1 -s",
     "test:unit": "node --test tests/unit/*.test.mjs",
-    "test:e2e": "node tests/worker-parity.mjs && node tests/e2e.mjs && node tests/admin-e2e.mjs && node tests/media-e2e.mjs",
+    "test:e2e": "node tests/worker-parity.mjs && node tests/e2e.mjs && node tests/admin-e2e.mjs && node tests/media-e2e.mjs && node tests/variants-e2e.mjs",
     "test": "npm run test:unit && npm run test:e2e",
     "admin": "node scripts/admin.mjs",
     "test:admin": "node tests/admin-e2e.mjs",
-    "test:media": "node tests/media-e2e.mjs"
+    "test:media": "node tests/media-e2e.mjs",
+    "test:variants": "node tests/variants-e2e.mjs"
   },
   "author": "",
   "license": "AGPL-3.0-only",

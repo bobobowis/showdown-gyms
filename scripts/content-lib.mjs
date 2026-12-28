@@ -3,9 +3,10 @@
 // game's content.json, writeContent() writes a checked state back to content/. Nothing is written when a check fails.
 import fs from 'node:fs';
 import path from 'node:path';
-import { core } from './sim-node.mjs';
+import { core, Dex } from './sim-node.mjs';
 import { BADGE_SHAPES, isCustom } from '../src/media.js';
-import { catalogs, checkMediaFile, readMedia } from './media-lib.mjs';
+import { catalogs, checkMediaFile, readMedia, imageSize } from './media-lib.mjs';
+import { checkRecolours, emptyCatalog } from '../src/variants.js';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const CONTENT_DIR = `${ROOT}/content`;
@@ -35,7 +36,8 @@ export const GYM_MEDIA_KEYS = ['trainer', 'badgeImage', 'badgeShape', 'music'];
 
 /**
  * Loads content/ into { regions: [{ file, data }], teams: { 'teams/x/y.txt': text }, starterTeam, media, parseErrors };
- * media lists content/{trainers,badges,music}/ files with their size and first bytes.
+ * media lists content/{trainers,badges,music,sprites}/ files with their size and first bytes; variants is the parsed
+ * content/variants.json (sprite recolours), undefined when the file is absent.
  */
 export function readContent(dir = CONTENT_DIR) {
   const regions = [], parseErrors = [], teams = {};
@@ -51,12 +53,46 @@ export function readContent(dir = CONTENT_DIR) {
     }
   };
   if (fs.existsSync(`${dir}/teams`)) walk('teams');
-  return { regions, teams, starterTeam: fs.readFileSync(`${dir}/starter-team.txt`, 'utf8'), media: readMedia(dir), parseErrors };
+  let variants;
+  if (fs.existsSync(`${dir}/variants.json`)) {
+    try { variants = JSON.parse(fs.readFileSync(`${dir}/variants.json`, 'utf8')); }
+    catch (e) { parseErrors.push(`variants.json: ${e.message}`); }
+  }
+  return { regions, teams, starterTeam: fs.readFileSync(`${dir}/starter-team.txt`, 'utf8'), media: readMedia(dir), variants, parseErrors };
 }
 
-/** Validates a team with the upstream TeamValidator in the game format. */
-export function checkTeam(text) {
-  const r = core.importTeam(text);
+/**
+ * Sprite variant catalog of a content state (src/variants.js): recolours from variants.json, custom sprites from
+ * content/sprites/. Returns { catalog, problems }. A sprite file is named after an upstream species id (`pikachu.png`,
+ * `charizardmegax.gif`), with `-back` for its optional back sprite; png wins over gif when both exist.
+ */
+export function variantCatalog(state) {
+  const problems = checkRecolours(state.variants).map(p => `variants.json ${p}`);
+  const catalog = emptyCatalog();
+  if (!problems.length && state.variants) catalog.recolours = state.variants;
+  const files = Object.keys(state.media || {}).filter(rel => rel.startsWith('sprites/')).sort((a, b) => (a.endsWith('.png') ? -1 : 1) - (b.endsWith('.png') ? -1 : 1) || a.localeCompare(b));
+  const sides = {};
+  for (const rel of files) {
+    const bad = checkMediaFile(rel, 'sprites', state.media[rel]);
+    if (bad.length) { problems.push(...bad); continue; }
+    const [, stem, back] = /^sprites\/([a-z0-9]+?)(-back)?\.[a-z]+$/.exec(rel) || [];
+    const sp = stem && Dex.species.get(stem);
+    if (!sp?.exists || sp.id !== stem) { problems.push(`${rel}: name must be an upstream species id (e.g. pikachu.png, pikachu-back.png)`); continue; }
+    const side = (sides[stem] ??= {});
+    const k = back ? 'back' : 'front';
+    if (side[k]) continue;
+    side[k] = { rel, ...imageSize(state.media[rel].head) };
+  }
+  for (const [id, { front, back }] of Object.entries(sides)) {
+    if (!front) { problems.push(`${back.rel}: back sprite without sprites/${id}.png or .gif`); continue; }
+    catalog.sprites[id] = { front: front.rel, back: back?.rel || null, w: front.w, h: front.h, bw: back?.w || null, bh: back?.h || null };
+  }
+  return { catalog, problems };
+}
+
+/** Validates a team with the upstream TeamValidator in the game format (and its sprite variants against `variants`). */
+export function checkTeam(text, variants = emptyCatalog()) {
+  const r = core.importTeam(text, { variants });
   return { ok: r.ok, problems: r.problems, species: r.species || [] };
 }
 
@@ -84,7 +120,7 @@ export function checkGymMedia(g, media = {}, cat = catalogs()) {
 
 /** Valid custom files by kind, for the game's avatar picker and the admin's pickers. */
 export const validMedia = (media = {}) => {
-  const out = { trainers: [], badges: [], music: [] };
+  const out = { trainers: [], badges: [], music: [], sprites: [] };
   for (const [rel, info] of Object.entries(media)) {
     const kind = rel.split('/')[0];
     if (out[kind] && !checkMediaFile(rel, kind, info).length) out[kind].push(rel);
@@ -97,6 +133,8 @@ export const validMedia = (media = {}) => {
 export function compile(state, { fxDir = FX_DIR } = {}) {
   const problems = [...(state.parseErrors || [])];
   const cat = catalogs();
+  const vc = variantCatalog(state);
+  problems.push(...vc.problems);
   const fail = (where, msg) => problems.push(`${where}: ${msg}`);
   const str = (o, k, where) => { if (typeof o[k] !== 'string' || !o[k].trim()) fail(where, `"${k}" must be a non-empty string`); };
   const regions = [];
@@ -129,14 +167,14 @@ export function compile(state, { fxDir = FX_DIR } = {}) {
       local.add(g.id);
       const teamText = state.teams[path.posix.normalize(g.team || '')];
       if (!/^teams\//.test(g.team || '') || typeof teamText !== 'string') { fail(gw, `team file ${g.team} not found`); return null; }
-      const t = checkTeam(teamText);
+      const t = checkTeam(teamText, vc.catalog);
       t.problems.forEach(p => fail(`${gw} (${g.team})`, p));
       return { ...g, boss: !!g.boss, teamText, species: t.species };
     });
     regions.push({ ...r, gyms: gyms.filter(Boolean) });
   }
-  checkTeam(state.starterTeam).problems.forEach(p => fail('starter-team.txt', p));
-  const media = { upstreamTrainers: cat.trainers, tracks: cat.tracks, custom: validMedia(state.media) };
+  checkTeam(state.starterTeam, vc.catalog).problems.forEach(p => fail('starter-team.txt', p));
+  const media = { upstreamTrainers: cat.trainers, tracks: cat.tracks, custom: validMedia(state.media), variants: vc.catalog };
   return { problems, content: { format: core.format.name, regions: sortRegions(regions), starterTeam: state.starterTeam, media } };
 }
 
@@ -183,5 +221,9 @@ export function writeContent(next, dir = CONTENT_DIR) {
     if (fs.existsSync(d) && !fs.readdirSync(d).length) fs.rmdirSync(d);
   }
   if (prev.starterTeam !== next.starterTeam) { writeAtomic(`${dir}/starter-team.txt`, next.starterTeam); changed.push('starter-team.txt'); }
+  if (next.variants !== undefined && JSON.stringify(prev.variants) !== JSON.stringify(next.variants)) {
+    writeAtomic(`${dir}/variants.json`, JSON.stringify(next.variants, null, 2) + '\n');
+    changed.push('variants.json');
+  }
   return changed;
 }

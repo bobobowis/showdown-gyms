@@ -48,7 +48,8 @@ function open(kind, id) {
   if (kind === 'region') draft = structuredClone(data.regions.find(r => r.id === id) || data.regions[0]);
   if (kind === 'new') draft = blankRegion();
   if (kind === 'starter') starterDraft = null;
-  if (draft && kind !== 'starter') view.id = draft.id;
+  if (kind === 'variants') recolourDraft = null;
+  if (draft && kind !== 'starter' && kind !== 'variants') view.id = draft.id;
   render();
 }
 
@@ -64,11 +65,13 @@ function renderNav() {
     </div>`).join('')}
     <button data-testid="new-region" class="${view.kind === 'new' ? 'primary' : ''}">+ New region</button>
     <hr style="border-color:var(--line);width:100%">
-    <button data-testid="edit-starter" class="${view.kind === 'starter' ? 'primary' : ''}">Starter team</button>`;
+    <button data-testid="edit-starter" class="${view.kind === 'starter' ? 'primary' : ''}">Starter team</button>
+    <button data-testid="edit-variants" class="${view.kind === 'variants' ? 'primary' : ''}">Sprite variants</button>`;
   nav.querySelectorAll('[data-open]').forEach(b => b.onclick = () => open('region', b.dataset.open));
   nav.querySelectorAll('[data-move]').forEach(b => b.onclick = () => moveRegion(+b.dataset.move, +b.dataset.dir));
   nav.querySelector('[data-testid="new-region"]').onclick = () => open('new');
   nav.querySelector('[data-testid="edit-starter"]').onclick = () => open('starter');
+  nav.querySelector('[data-testid="edit-variants"]').onclick = () => open('variants');
 }
 
 async function moveRegion(i, dir) {
@@ -295,7 +298,7 @@ async function openTeamEditor(container, textarea) {
   document.querySelectorAll('[data-team-editor], [data-starter-editor]').forEach(c => c.replaceChildren());
   // Loaded on first use, so the admin still works when public/build has not been rebuilt yet.
   const { mountTeamEditor } = await import('/build/team-embed.js');
-  const mine = mountTeamEditor(container, { base: '/', text: textarea.value, onChange: t => { textarea.value = t; } });
+  const mine = mountTeamEditor(container, { base: '/', text: textarea.value, variants: data.media.variants, onChange: t => { textarea.value = t; } });
   teamEditor = mine;
   teamTextarea = textarea;
   textarea.oninput = () => { if (teamEditor === mine) mine.setText(textarea.value); };
@@ -378,6 +381,79 @@ function renderStarter() {
   };
 }
 
+// ---------- sprite variants ----------
+// Recolours (content/variants.json): a name and hue/saturation/brightness, drawn as a CSS filter over the provider's
+// sprite. Custom sprites (content/sprites/<species id>.png|gif, optional -back): uploaded here, used at once. Sets pick
+// either in the strip under each team editor ("Variant: <name>" in the Showdown text).
+let recolourDraft = null; // [{ id, name, hue, saturation, brightness }] being edited
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+// An original sample (colour wheel) to preview a recolour: no game art.
+const SAMPLE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="none" stroke-width="12" stroke="url(#g)"/><defs><linearGradient id="g"><stop offset="0" stop-color="#e33"/><stop offset=".33" stop-color="#ec3"/><stop offset=".66" stop-color="#3b5"/><stop offset="1" stop-color="#36e"/></linearGradient></defs></svg>')}`;
+const filterOf = r => `hue-rotate(${Number(r.hue) || 0}deg) saturate(${r.saturation ?? 100}%) brightness(${r.brightness ?? 100}%)`;
+function renderVariants() {
+  recolourDraft ??= Object.entries(data.recolours || {}).map(([id, r]) => ({ id, hue: 0, saturation: 100, brightness: 100, ...r }));
+  const sprites = Object.entries(data.media.variants?.sprites || {});
+  const num = (r, i, k, lo, hi) => `<label>${k} <input type="number" name="${k}" min="${lo}" max="${hi}" step="1" value="${h(r[k])}" data-testid="recolour-${k}-${i}"></label>`;
+  editor.innerHTML = `<form class="panel" id="variants-form">
+    <h2 style="margin-top:0">Sprite variants</h2>
+    <p class="muted small">A set picks one in the strip under its team editor; the Showdown text carries it as <code>Variant: &lt;name&gt;</code> (and Showdown's own <code>Shiny: Yes</code>).
+      Recolours are CSS filters over the asset provider's sprite (content/variants.json). Custom sprites replace it (content/sprites/).</p>
+    <h3>Recolours</h3>
+    <div class="recolours">${recolourDraft.map((r, i) => `<div class="recolour row" data-recolour="${i}">
+      <img class="preview" src="${SAMPLE}" style="filter:${h(filterOf(r))}" alt="" data-testid="recolour-preview-${i}">
+      <label>Name <input name="name" value="${h(r.name)}" maxlength="24" data-testid="recolour-name-${i}"></label>
+      ${num(r, i, 'hue', -180, 180)}${num(r, i, 'saturation', 0, 300)}${num(r, i, 'brightness', 0, 300)}
+      <span class="muted small">${h(r.id || '(new)')}</span>
+      <button type="button" class="danger" data-remove-recolour="${i}">Remove</button></div>`).join('')}</div>
+    <div class="actions"><button type="button" data-testid="add-recolour">+ Recolour</button>
+      <button type="submit" class="primary" data-testid="save">Save recolours</button>${statusHtml()}</div>
+    ${problemsHtml()}
+    <h3>Custom sprites</h3>
+    <div class="sprites">${sprites.length ? sprites.map(([id, s]) => `<figure class="sprite" data-testid="sprite-${h(id)}">
+      <img class="preview" src="/custom/${h(s.front)}" alt="${h(id)}">${s.back ? `<img class="preview" src="/custom/${h(s.back)}" alt="${h(id)} back">` : ''}
+      <figcaption class="small">${h(id)}<br><span class="muted">${s.w}×${s.h}${s.back ? `, back ${s.bw}×${s.bh}` : ''}</span></figcaption></figure>`).join('') : '<p class="muted small">None yet.</p>'}</div>
+    <div class="row">
+      <label class="small">Species <input id="sprite-species" placeholder="pikachu" data-testid="sprite-species"></label>
+      <label class="small"><input type="checkbox" id="sprite-back" data-testid="sprite-back"> Back sprite</label>
+      <label class="upload button" title="png or gif, up to ${limit('sprites')}">Upload sprite…<input type="file" accept=".png,.gif,image/png,image/gif" data-testid="upload-sprite"></label>
+      <span class="small" data-testid="sprite-out"></span>
+    </div>
+  </form>`;
+  const form = editor.querySelector('form');
+  const read = () => form.querySelectorAll('[data-recolour]').forEach(row => {
+    const r = recolourDraft[+row.dataset.recolour];
+    const v = n => row.querySelector(`[name="${n}"]`).value;
+    Object.assign(r, { name: v('name'), hue: Number(v('hue')), saturation: Number(v('saturation')), brightness: Number(v('brightness')) });
+    row.querySelector('img').style.filter = filterOf(r);
+  });
+  form.oninput = read;
+  form.querySelector('[data-testid="add-recolour"]').onclick = () => { read(); recolourDraft.push({ id: '', name: '', hue: 0, saturation: 100, brightness: 100 }); renderVariants(); };
+  form.querySelectorAll('[data-remove-recolour]').forEach(b => b.onclick = () => { read(); recolourDraft.splice(+b.dataset.removeRecolour, 1); renderVariants(); });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    read();
+    const recolours = {};
+    for (const { id, ...r } of recolourDraft) recolours[id || slug(r.name) || `recolour-${Object.keys(recolours).length + 1}`] = r;
+    result = await api('PUT', '/api/recolours', { recolours });
+    if (result.ok) { await load(); recolourDraft = null; result.message = 'Recolours saved'; }
+    render();
+  };
+  form.querySelector('[data-testid="upload-sprite"]').onchange = async e => {
+    const out = form.querySelector('[data-testid="sprite-out"]');
+    const file = e.target.files[0];
+    const species = form.querySelector('#sprite-species').value.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!file) return;
+    if (!species) { out.innerHTML = '<span class="bad" data-testid="upload-error">✖ Type the species first.</span>'; e.target.value = ''; return; }
+    const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(file); });
+    const res = await api('POST', '/api/media', { kind: 'sprites', name: `${species}${form.querySelector('#sprite-back').checked ? '-back' : ''}`, data: b64 });
+    if (!res.ok) { out.innerHTML = `<span class="bad" data-testid="upload-error">✖ ${h(res.error)}</span>`; e.target.value = ''; return; }
+    read();
+    await load();
+    renderVariants();
+    editor.querySelector('[data-testid="sprite-out"]').innerHTML = `<span class="ok" data-testid="upload-ok">✔ Uploaded content/${h(res.path)}. Pick "Custom sprite" for that species in a team.</span>`;
+  };
+}
+
 function render() {
   teamEditor?.destroy();
   teamEditor = null;
@@ -385,6 +461,7 @@ function render() {
   teamTextarea = null;
   renderNav();
   if (view.kind === 'starter') renderStarter();
+  else if (view.kind === 'variants') renderVariants();
   else if (draft) renderRegion();
   else editor.innerHTML = '<p class="muted">No regions yet: add one.</p>';
 }

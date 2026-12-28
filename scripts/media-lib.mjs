@@ -37,11 +37,21 @@ export function sniff(head) {
   if (b[0] === 0x89 && ascii(1, 'PNG')) return 'png';
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
   if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'webp';
+  if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'gif';
   if (ascii(0, 'OggS')) return 'ogg';
   if (ascii(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'mp3';
   return null;
 }
 const sameType = (ext, type) => (ext === 'jpeg' ? 'jpg' : ext) === type;
+
+/** Pixel size of a PNG or GIF from its first 24 bytes, or null. */
+export function imageSize(head) {
+  const b = Buffer.from(head);
+  const t = sniff(b);
+  if (t === 'png' && b.length >= 24 && b.subarray(12, 16).toString('latin1') === 'IHDR') return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (t === 'gif' && b.length >= 10) return { w: b.readUInt16LE(6), h: b.readUInt16LE(8) };
+  return null;
+}
 
 /** Problems of one custom file given its path, size and first bytes; [] when fine. */
 export function checkMediaFile(rel, kind, { size, head }) {
@@ -52,6 +62,10 @@ export function checkMediaFile(rel, kind, { size, head }) {
   if (size > spec.maxBytes) return [`${rel}: ${Math.ceil(size / 1024)} KB is over the ${spec.maxBytes / 1024} KB limit`];
   if (!size) return [`${rel}: file is empty`];
   if (!sameType(m[3], sniff(head))) return [`${rel}: content is not a ${m[3]} file`];
+  if (kind === 'sprites') {
+    const d = imageSize(head);
+    if (!d || !d.w || !d.h || d.w > 1024 || d.h > 1024) return [`${rel}: sprite must be 1-1024 px on each side`];
+  }
   return [];
 }
 
@@ -65,8 +79,8 @@ export function readMedia(dir) {
       if (!e.isFile() || e.name.startsWith('.')) continue;
       const p = `${d}/${e.name}`;
       const fd = fs.openSync(p, 'r');
-      const head = Buffer.alloc(16);
-      try { fs.readSync(fd, head, 0, 16, 0); } finally { fs.closeSync(fd); }
+      const head = Buffer.alloc(32);
+      try { fs.readSync(fd, head, 0, 32, 0); } finally { fs.closeSync(fd); }
       media[`${kind}/${e.name}`] = { size: fs.statSync(p).size, head };
     }
   }

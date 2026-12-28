@@ -80,7 +80,7 @@ test('compile: gym media fields are optional; upstream names and present custom 
   const { problems, content } = compile(s);
   assert.deepEqual(problems, []);
   assert.equal(content.regions.find(r => r.id === 'shinobi').gyms[0].trainer, 'trainers/riku.png');
-  assert.deepEqual(content.media.custom, { trainers: ['trainers/riku.png'], badges: ['badges/leaf.png'], music: ['music/theme.ogg'] }, 'invalid files are not offered');
+  assert.deepEqual(content.media.custom, { trainers: ['trainers/riku.png'], badges: ['badges/leaf.png'], music: ['music/theme.ogg'], sprites: [] }, 'invalid files are not offered');
   assert.ok(content.media.upstreamTrainers.includes('cynthia'));
   assert.deepEqual(content.media.tracks['bw-trainer'], [14629, 110109]);
   s.regions.find(r => r.data.id === 'shinobi').data.gyms[0].music = 'nope';

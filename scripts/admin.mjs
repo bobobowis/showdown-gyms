@@ -1,7 +1,8 @@
 // Local content editor: `npm run admin` → http://127.0.0.1:4813/admin (PORT= to change).
 // Serves the game from public/ and an /admin UI (admin/, never copied into public/, so the static deploy has no
 // admin) plus a JSON API that edits content/regions/*.json, content/teams/**.txt and content/starter-team.txt, and
-// uploads gym media into content/{trainers,badges,music}/ (served to the game at /custom/…, as the build copies them).
+// uploads gym media and monster sprites into content/{trainers,badges,music,sprites}/ (served to the game at /custom/…,
+// as the build copies them) and edits the sprite recolours in content/variants.json.
 // Every save rebuilds the whole content in memory, checks it like `npm run content` (schema + upstream
 // TeamValidator) and writes files only when there are no problems, then rewrites public/build/content.json.
 // Binds to 127.0.0.1 only and refuses requests whose Host or Origin is not this server.
@@ -11,7 +12,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   ROOT, CONTENT_DIR, OUT_FILE, FX_DIR, ID, readContent, compile, writeContent, writeBuild, checkTeam, backdrops,
-  teamPath, sortRegions, GYM_MEDIA_KEYS, validMedia,
+  teamPath, sortRegions, GYM_MEDIA_KEYS, validMedia, variantCatalog,
 } from './content-lib.mjs';
 import { catalogs, checkMediaFile, sniff, copyMedia } from './media-lib.mjs';
 import { MEDIA_KINDS, BADGE_SHAPES } from '../src/media.js';
@@ -92,31 +93,39 @@ export function createStore({
         })),
         starterTeam: s.starterTeam,
         backdrops: backdrops(fxDir),
-        media: { ...catalogs(), custom: validMedia(s.media), badgeShapes: BADGE_SHAPES, kinds: MEDIA_KINDS },
+        media: { ...catalogs(), custom: validMedia(s.media), badgeShapes: BADGE_SHAPES, kinds: MEDIA_KINDS, variants: variantCatalog(s).catalog },
+        recolours: s.variants || {},
       };
     },
     /**
      * Writes an uploaded media file into content/<kind>/ under a name derived from `name` (a-z 0-9 -) and the file's
      * detected type. Same bytes as an existing file: that file is reused; a different file with the name gets -2, -3….
      * Nothing references it until a region is saved with it. Returns { ok, path }.
+     * A sprite (kind sprites) is named after its species and replaces the file of that name: it applies at once.
      */
     uploadMedia(kind, name, data) {
       if (!MEDIA_KINDS[kind]) throw new HttpError(400, `kind must be one of ${Object.keys(MEDIA_KINDS).join(', ')}`);
       if (typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new HttpError(400, 'data must be base64');
       const bytes = Buffer.from(data, 'base64');
-      const type = sniff(bytes.subarray(0, 16));
+      const type = sniff(bytes.subarray(0, 32));
       const exts = MEDIA_KINDS[kind].exts;
       if (!type || !exts.includes(type)) throw new HttpError(422, `not saved: ${kind} must be ${exts.join('/')} (this file is ${type || 'of an unknown type'})`);
       const stem = String(name ?? '').split(/[\\/]/).pop().toLowerCase().replace(/\.[^.]*$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || kind.replace(/s$/, '');
       const dir = `${contentDir}/${kind}`;
       let rel;
-      for (let n = 1; ; n++) {
+      for (let n = 1; kind !== 'sprites' || n === 1; n++) {
         rel = `${kind}/${stem}${n > 1 ? `-${n}` : ''}.${type}`;
         const p = `${contentDir}/${rel}`;
         if (!fs.existsSync(p)) break;
         if (fs.readFileSync(p).equals(bytes)) return { ok: true, path: rel, reused: true };
+        if (kind === 'sprites') break; // replaced below
       }
-      const problems = checkMediaFile(rel, kind, { size: bytes.length, head: bytes.subarray(0, 16) });
+      const problems = checkMediaFile(rel, kind, { size: bytes.length, head: bytes.subarray(0, 32) });
+      if (kind === 'sprites' && !problems.length) {
+        const s = load();
+        const { problems: sp } = variantCatalog({ ...s, media: { ...s.media, [rel]: { size: bytes.length, head: bytes.subarray(0, 32) } } });
+        problems.push(...sp.filter(p => p.startsWith(`${rel}:`)));
+      }
       if (problems.length) throw new HttpError(422, `not saved: ${problems.join('; ')}`, { problems });
       fs.mkdirSync(dir, { recursive: true });
       const tmp = `${contentDir}/${rel}.${process.pid}.tmp`;
@@ -124,7 +133,12 @@ export function createStore({
       fs.renameSync(tmp, `${contentDir}/${rel}`);
       return { ok: true, path: rel };
     },
-    validate(text) { return checkTeam(String(text ?? '')); },
+    validate(text) { return checkTeam(String(text ?? ''), variantCatalog(load()).catalog); },
+    /** Replaces the sprite recolours (content/variants.json); refused when a team uses a recolour that would go. */
+    saveRecolours(recolours) {
+      if (!recolours || typeof recolours !== 'object' || Array.isArray(recolours)) throw new HttpError(400, 'recolours must be an object');
+      return commit({ ...load(), variants: recolours });
+    },
     /** Creates (create = true) or replaces a region with its gyms and their team texts (gym.teamText). */
     saveRegion(id, input, { create = false } = {}) {
       requireId(id, 'region');
@@ -139,7 +153,7 @@ export function createStore({
       input.gyms.forEach((g, i) => {
         requireId(g?.id, `gyms[${i}]`);
         const text = String(g.teamText ?? '');
-        const t = checkTeam(text);
+        const t = checkTeam(text, variantCatalog(s).catalog);
         if (!t.ok) teamProblems[g.id] = t.problems;
         teams[teamPath(id, g.id)] = text.replace(/\r\n/g, '\n').trimEnd() + '\n';
       });
@@ -169,9 +183,10 @@ export function createStore({
       return commit({ ...s, regions });
     },
     saveStarter(text) {
-      const t = checkTeam(String(text ?? ''));
+      const s = load();
+      const t = checkTeam(String(text ?? ''), variantCatalog(s).catalog);
       if (!t.ok) throw new HttpError(422, 'not saved: fix the problems below', { problems: t.problems });
-      return commit({ ...load(), starterTeam: String(text).replace(/\r\n/g, '\n').trimEnd() + '\n' });
+      return commit({ ...s, starterTeam: String(text).replace(/\r\n/g, '\n').trimEnd() + '\n' });
     },
     rebuild() {
       const { problems, content } = compile(load(), { fxDir });
@@ -244,6 +259,7 @@ export function createAdminServer({
         if (req.method === 'DELETE' && m) return json(res, 200, store.removeRegion(decodeURIComponent(m[1])));
         if (req.method === 'PUT' && p === '/api/starter') return json(res, 200, store.saveStarter(body.text));
         if (req.method === 'POST' && p === '/api/media') return json(res, 201, store.uploadMedia(body.kind, body.name, body.data));
+        if (req.method === 'PUT' && p === '/api/recolours') return json(res, 200, store.saveRecolours(body.recolours));
         throw new HttpError(404, 'no such endpoint');
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method not allowed');
@@ -251,7 +267,7 @@ export function createAdminServer({
       if (p.startsWith('/admin/')) return file(res, inside(adminDir, p.slice('/admin/'.length) || 'index.html'));
       if (p === '/build/content.json') return file(res, outFile);
       // Custom gym media straight from content/ (the static build serves its copy in public/custom/).
-      const media = /^\/custom\/(trainers|badges|music)\/([^/]+)$/.exec(p);
+      const media = /^\/custom\/(trainers|badges|music|sprites)\/([^/]+)$/.exec(p);
       if (media) return file(res, inside(`${contentDir}/${media[1]}`, media[2]));
       if (p.startsWith('/custom/')) return file(res, null);
       return file(res, inside(publicDir, p.endsWith('/') ? `${p}index.html` : p));

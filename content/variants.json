@@ -1,0 +1,5 @@
+{
+  "shadow": { "name": "Shadow", "hue": -60, "saturation": 60, "brightness": 70 },
+  "frost": { "name": "Frost", "hue": 180, "saturation": 80, "brightness": 115 },
+  "ember": { "name": "Ember", "hue": -40, "saturation": 160, "brightness": 100 }
+}
