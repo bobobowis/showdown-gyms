@@ -1,6 +1,6 @@
 // Monster sprite variants: the Variant line round trip through upstream Showdown text, recolour checks and filters,
 // custom sprites in content/sprites/, compile() and the admin's recolour and sprite endpoints, and how a variant
-// changes the renderer's and the teambuilder's sprite data. Runs on temp copies of content/.
+// changes the renderer's and the teambuilder's sprite data. Runs on temp copies of tests/fixtures/content.
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Teams, core, Dex } from '../../scripts/sim-node.mjs';
 import { createStore } from '../../scripts/admin.mjs';
-import { readContent, compile, variantCatalog, CONTENT_DIR } from '../../scripts/content-lib.mjs';
+import { readContent, compile, variantCatalog } from '../../scripts/content-lib.mjs';
+import { FIXTURE_CONTENT as CONTENT_DIR } from '../fixtures.mjs';
 import { imageSize, sniff } from '../../scripts/media-lib.mjs';
 import {
   readVariants, writeVariants, carryVariants, checkRecolours, recolourFilter, resolveVariant, variantProblems,

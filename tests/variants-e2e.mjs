@@ -1,5 +1,5 @@
-// Monster sprite variants end-to-end in headless Chrome: starts `npm run admin` on a temp copy of content/ (the repo's
-// files are never touched), uploads a custom sprite and adds a recolour in the admin's Sprite variants page, gives a
+// Monster sprite variants end-to-end in headless Chrome: starts `npm run admin` on a temp copy of tests/fixtures/content
+// (the repo's content/ is never touched), uploads a custom sprite and adds a recolour in the admin's Sprite variants page, gives a
 // leader's sets a recolour, Shiny and the custom sprite in the strip under the embedded teambuilder, saves, then plays
 // that gym: the renderer's leader sprites carry the recolour filter, the shiny one is requested from the provider's
 // -shiny folder, the custom one is the uploaded file. The player's variants are set in the game's teambuilder, kept in
@@ -7,10 +7,9 @@
 // Asset provider "local", answered by request interception with drawn fixtures (tests/media-fixtures.mjs): no game art.
 // Screenshots: artifacts/variants-*.png.
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { fixtureCopy, startAdmin } from './fixtures.mjs';
 import assert from 'node:assert/strict';
 import { monsterPng } from './media-fixtures.mjs';
 import { readVariants } from '../src/variants.js';
@@ -22,11 +21,7 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
 const SEED = process.env.SEED || '1,2,3,4';
 fs.mkdirSync(OUT, { recursive: true });
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mgc-variants-e2e-'));
-const contentDir = path.join(tmp, 'content');
-fs.cpSync(`${ROOT}/content`, contentDir, { recursive: true });
-fs.rmSync(path.join(contentDir, 'sprites'), { recursive: true, force: true });
-const outFile = path.join(tmp, 'content.json');
+const { tmp, contentDir, outFile } = fixtureCopy('mgc-variants-e2e-');
 const fixtures = path.join(tmp, 'fixtures');
 fs.mkdirSync(fixtures);
 const CUSTOM = path.join(fixtures, 'infernape.png');
@@ -38,15 +33,7 @@ const NORMAL = monsterPng([70, 150, 230]);
 const SHINY = monsterPng([235, 195, 40]);
 const MON_SPRITE = /\/assets\/sprites\/[a-z0-9]*(ani|gen\d|dex|home-centered)[a-z0-9-]*\/[^/]+\.(png|gif)$/;
 
-const server = spawn(process.execPath, ['scripts/admin.mjs'], {
-  cwd: ROOT, env: { ...process.env, PORT: '0', CONTENT_DIR: contentDir, OUT_FILE: outFile }, stdio: ['ignore', 'pipe', 'inherit'],
-});
-const BASE = await new Promise((resolve, reject) => {
-  let buf = '';
-  server.stdout.on('data', d => { buf += d; const m = /admin: (http:\/\/127\.0\.0\.1:\d+)\/admin/.exec(buf); if (m) resolve(`${m[1]}/`); });
-  server.on('exit', code => reject(new Error(`admin server exited ${code}`)));
-  setTimeout(() => reject(new Error('admin server did not start')), 60000);
-});
+const { server, base: BASE } = await startAdmin({ contentDir, outFile });
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 const page = await browser.newPage();
