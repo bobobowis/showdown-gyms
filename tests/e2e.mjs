@@ -147,9 +147,13 @@ try {
   // Play: pick the strongest move by base power x type effectiveness against the foe the renderer shows.
   const samples = [];
   let checkedDisplay = false, result = null, midShot = false;
-  const deadline = Date.now() + 6 * 60_000;
-  while (!result && Date.now() < deadline) {
-    samples.push(await page.evaluate(() => ({ turn: __battle.turn, log: document.querySelectorAll('.battle-log .battle-history').length })));
+  // Fail on a battle that stops progressing, not on total time: performance.now() does not advance while the machine
+  // sleeps, so a test interrupted by system sleep resumes where it was instead of failing on wake.
+  const STALL_MS = 90_000;
+  let lastProgress = performance.now(), lastStep = -1;
+  while (!result && performance.now() - lastProgress < STALL_MS) {
+    samples.push(await page.evaluate(() => ({ turn: __battle.turn, log: document.querySelectorAll('.battle-log .battle-history').length, step: __battle.currentStep })));
+    if (samples.at(-1).step !== lastStep) { lastStep = samples.at(-1).step; lastProgress = performance.now(); }
     result = await page.evaluate(() => document.querySelector('[data-testid="result"]')?.dataset.result || null);
     if (result) break;
     const ready = await page.$('[data-choice]:not([disabled])');
@@ -171,7 +175,9 @@ try {
       await page.mouse.move(0, 0);
       // Switch tooltip: parsed like upstream (species, level, HP), never "undefined"/"NaN".
       await page.hover('.sw[data-tooltip^="switchpokemon"]');
+      // The tera type icon is missing with provider "none" and is swapped for its alt text when its load fails: wait for that.
       await page.waitForFunction(() => /HP:/.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
+      await page.waitForFunction(() => /Tera Psychic/.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 }).catch(() => {});
       const swTip = await page.$eval('#tooltipwrapper', el => el.textContent);
       assert.doesNotMatch(swTip, /undefined|NaN/, `switch tooltip is filled in: ${swTip}`);
       assert.match(swTip, /Mewtwo[\s\S]*Level 40[\s\S]*Tera Psychic[\s\S]*HP: 100(\.0)?% \(\d+\/\d+\)/, `switch tooltip shows species, level and HP: ${swTip}`);
@@ -263,7 +269,21 @@ try {
   console.log(`e2e passed; screenshots in ${OUT}/`);
 } catch (e) {
   await shot('failure').catch(() => {});
-  console.error('e2e failed:', e.message, errors.length ? `\npage errors: ${errors.join('\n')}` : '');
+  // Renderer state, for a battle that stopped mid-log: where its step queue stands and what it waits on.
+  const renderer = await page.evaluate(() => {
+    const b = window.__battle;
+    if (!b?.scene) return null;
+    const s = b.scene;
+    return {
+      turn: b.turn, atQueueEnd: b.atQueueEnd, paused: b.paused, ended: b.ended, seeking: b.seeking,
+      currentStep: b.currentStep, queueLength: b.stepQueue.length, prev: b.stepQueue.slice(Math.max(0, b.currentStep - 3), b.currentStep),
+      next: b.stepQueue.slice(b.currentStep, b.currentStep + 3), interruptionCount: s.interruptionCount, animating: s.animating,
+      waitingOn: s.activeAnimations.toArray().map(el => `${el.tagName}.${el.className} queue=${$(el).queue().length} inDocument=${document.contains(el)}`),
+      controls: document.getElementById('controls')?.innerText.slice(0, 100),
+    };
+  }).catch(() => null);
+  console.error('e2e failed:', e.message, errors.length ? `\npage errors: ${errors.join('\n')}` : '',
+    renderer ? `\nrenderer: ${JSON.stringify(renderer)}` : '');
   process.exitCode = 1;
 } finally {
   await browser.close();
