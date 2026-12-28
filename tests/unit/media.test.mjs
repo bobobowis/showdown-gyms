@@ -1,12 +1,13 @@
 // Gym media: upstream catalogs, custom file checks, compile() validation, the build copy, URL resolution per asset
-// provider, generated badges and initials, and the admin's upload endpoint. Runs on temp copies of content/.
+// provider, generated badges and initials, and the admin's upload endpoint. Runs on temp copies of tests/fixtures/content.
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createStore, createAdminServer } from '../../scripts/admin.mjs';
-import { readContent, compile, checkGymMedia, CONTENT_DIR } from '../../scripts/content-lib.mjs';
+import { readContent, compile, checkGymMedia } from '../../scripts/content-lib.mjs';
+import { FIXTURE_CONTENT as CONTENT_DIR } from '../fixtures.mjs';
 import { catalogs, sniff, checkMediaFile, copyMedia, readMedia } from '../../scripts/media-lib.mjs';
 import { mediaUrls, badgeShapeFor, badgeSvg, initialsSvg, initials, BADGE_SHAPES } from '../../src/media.js';
 import { trainerPng, badgePng, oggBytes, mp3Bytes } from '../media-fixtures.mjs';

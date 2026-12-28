@@ -1,0 +1,41 @@
+Ditto @ Choice Scarf
+Ability: Imposter
+EVs: 248 HP / 8 Def / 252 SpD
+Relaxed Nature
+- Transform
+
+Manectric @ Life Orb
+Ability: Lightning Rod
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunderbolt
+- Flamethrower
+- Volt Switch
+- Overheat
+
+Mightyena @ Leftovers
+Ability: Intimidate
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Crunch
+- Play Rough
+- Sucker Punch
+- Fire Fang
+
+Lucario @ Life Orb
+Ability: Inner Focus
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Aura Sphere
+- Flash Cannon
+- Nasty Plot
+- Vacuum Wave
+
+Electivire @ Expert Belt
+Ability: Motor Drive
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Wild Charge
+- Ice Punch
+- Cross Chop
+- Earthquake

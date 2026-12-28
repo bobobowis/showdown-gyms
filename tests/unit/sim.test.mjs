@@ -2,11 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { readContent, compile } from '../../scripts/content-lib.mjs';
+import { FIXTURE_CONTENT } from '../fixtures.mjs';
 import { Dex, Teams, BattleStream, getPlayerStreams, core, FORMAT } from '../../scripts/sim-node.mjs';
 import { chooseAction } from '../../src/sim/ai.js';
 
-const starter = fs.readFileSync('content/starter-team.txt', 'utf8');
+const starter = fs.readFileSync(`${FIXTURE_CONTENT}/starter-team.txt`, 'utf8');
 
 test('uses the stock upstream Pokédex, moves and learnsets', () => {
   assert.ok(Dex.species.all().length > 1400, 'full species list');
@@ -35,13 +36,24 @@ test('rejects illegal and unreadable teams with upstream validator messages', ()
 });
 
 test('content compiles: every leader team is legal in the game format', () => {
-  const out = execFileSync(process.execPath, ['scripts/content.mjs'], { encoding: 'utf8' });
-  assert.match(out, /content ok: 5 regions, 15 gyms/);
-  const content = JSON.parse(fs.readFileSync('public/build/content.json', 'utf8'));
+  const { problems, content } = compile(readContent(FIXTURE_CONTENT));
+  assert.deepEqual(problems, []);
+  assert.equal(content.regions.length, 5);
+  assert.equal(content.regions.reduce((n, r) => n + r.gyms.length, 0), 15);
   for (const r of content.regions) {
     assert.ok(r.gyms.length >= 3, `${r.id} has several gyms`);
     for (const g of r.gyms) assert.ok(g.species.length >= 3 && g.species.every(s => Dex.species.get(s).exists), g.id);
   }
+});
+
+test('content with zero regions compiles to an empty game', () => {
+  const dir = fs.mkdtempSync(`${process.env.TMPDIR || '/tmp'}/mgc-empty-`);
+  fs.mkdirSync(`${dir}/regions`);
+  fs.copyFileSync(`${FIXTURE_CONTENT}/starter-team.txt`, `${dir}/starter-team.txt`);
+  const { problems, content } = compile(readContent(dir));
+  fs.rmSync(dir, { recursive: true });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(content.regions, []);
 });
 
 async function playOut(leaderText, level, seed) {
@@ -78,7 +90,7 @@ test('gym levels: player capped, leader uses its Level line or the gym level', (
 });
 
 test('every gym battle runs to completion on the upstream sim with the leader AI', async () => {
-  const content = JSON.parse(fs.readFileSync('public/build/content.json', 'utf8'));
+  const content = compile(readContent(FIXTURE_CONTENT)).content;
   for (const g of content.regions.flatMap(r => r.gyms)) {
     const { log, battle } = await playOut(g.teamText, g.level, [1, 2, 3, 4]);
     assert.ok(battle.ended, `${g.id} ended`);

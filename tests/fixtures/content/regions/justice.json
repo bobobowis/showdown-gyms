@@ -1,0 +1,54 @@
+{
+  "id": "justice",
+  "name": "Sentinel City Circuit",
+  "inspiredBy": "DC Comics",
+  "color": "#341f97",
+  "backdrop": "bg-space.jpg",
+  "requires": {
+    "badges": 6
+  },
+  "blurb": "Night-time cities and orbital towers guarded by legends.",
+  "gyms": [
+    {
+      "id": "darkknight",
+      "leader": "Bruno",
+      "title": "The Night Detective",
+      "badge": "Cowl Badge",
+      "level": 70,
+      "intro": "I prepared a counter for every team you own.",
+      "win": "You found the gap in my plan. Impressive.",
+      "lose": "Always have a plan.",
+      "requires": [],
+      "team": "teams/justice/darkknight.txt"
+    },
+    {
+      "id": "amazon",
+      "leader": "Thera",
+      "title": "The Island Warrior",
+      "badge": "Lasso Badge",
+      "level": 75,
+      "requires": [
+        "darkknight"
+      ],
+      "intro": "Fight with honour, and I will answer with all I have.",
+      "win": "You fought with honour. The badge is yours.",
+      "lose": "Rise, and try again.",
+      "team": "teams/justice/amazon.txt"
+    },
+    {
+      "id": "steel",
+      "leader": "Calder",
+      "title": "The Invulnerable Guardian",
+      "badge": "Hope Badge",
+      "level": 80,
+      "requires": [
+        "amazon"
+      ],
+      "boss": true,
+      "intro": "I'll hold back nothing. You came all this way; you deserve my best.",
+      "win": "There is a hero in you. Never forget that.",
+      "lose": "Get up. I know you can.",
+      "team": "teams/justice/steel.txt"
+    }
+  ]
+}

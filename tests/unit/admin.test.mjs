@@ -1,5 +1,5 @@
 // Admin save/validation: every write goes through compile() (schema + upstream TeamValidator), writes nothing when
-// it fails, and rebuilds content.json when it succeeds. Runs on a temp copy of content/, never on the repo's files.
+// it fails, and rebuilds content.json when it succeeds. Runs on temp copies of tests/fixtures/content, never on the live content/.
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createStore, createAdminServer } from '../../scripts/admin.mjs';
-import { readContent, compile, sortRegions, CONTENT_DIR, ROOT } from '../../scripts/content-lib.mjs';
+import { readContent, compile, sortRegions, ROOT } from '../../scripts/content-lib.mjs';
+import { FIXTURE_CONTENT as CONTENT_DIR } from '../fixtures.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mgc-admin-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -34,8 +35,8 @@ beforeEach(() => {
 const BAD_TEAM = 'Pikachu @ Light Ball\nAbility: Static\nEVs: 252 Atk\n- Spore';
 const GOOD_TEAM = 'Lucario @ Life Orb\nAbility: Inner Focus\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Close Combat\n- Meteor Mash\n- Extreme Speed\n- Swords Dance\n';
 
-test('repo content compiles and the admin store lists it in game order', () => {
-  const { problems, content } = compile(readContent());
+test('fixture content compiles and the admin store lists it in game order', () => {
+  const { problems, content } = compile(readContent(CONTENT_DIR));
   assert.deepEqual(problems, []);
   assert.deepEqual(store.list().regions.map(r => r.id), content.regions.map(r => r.id));
   assert.ok(store.list().regions[0].gyms[0].teamText.includes('Ability:'));
@@ -208,7 +209,6 @@ test('HTTP: local-only host, JSON-only writes, cross-origin writes refused, admi
 });
 
 test('static build output has no admin', () => {
-  execFileSync(process.execPath, ['scripts/content.mjs'], { cwd: ROOT, stdio: 'pipe' });
   const files = [];
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => (e.isDirectory() ? walk(path.join(d, e.name)) : files.push(path.join(d, e.name))));
   walk(`${ROOT}/public`);

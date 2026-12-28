@@ -5,11 +5,10 @@
 // sprites fall back to initials and nothing is requested from Showdown hosts; with "local" they are requested.
 // Screenshots: artifacts/media-*.png. Fixtures are drawn by tests/media-fixtures.mjs (no third-party art or audio).
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { fixtureCopy, startAdmin } from './fixtures.mjs';
 import { trainerPng, badgePng, oggBytes } from './media-fixtures.mjs';
 
 const puppeteer = createRequire(import.meta.url)('puppeteer-core');
@@ -19,10 +18,7 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
 const SEED = process.env.SEED || '1,2,3,4';
 fs.mkdirSync(OUT, { recursive: true });
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mgc-media-e2e-'));
-const contentDir = path.join(tmp, 'content');
-fs.cpSync(`${ROOT}/content`, contentDir, { recursive: true });
-const outFile = path.join(tmp, 'content.json');
+const { tmp, contentDir, outFile } = fixtureCopy('mgc-media-e2e-');
 const fixtures = path.join(tmp, 'fixtures');
 fs.mkdirSync(fixtures);
 const fixture = (name, bytes) => { fs.writeFileSync(path.join(fixtures, name), bytes); return path.join(fixtures, name); };
@@ -32,15 +28,7 @@ const MUSIC = fixture('Leaf Theme.ogg', oggBytes(4096));
 const TOO_BIG = fixture('huge.png', Buffer.concat([trainerPng(), Buffer.alloc(600 * 1024)]));
 const NOT_AN_IMAGE = fixture('notes.png', Buffer.from('just text, not a png'));
 
-const server = spawn(process.execPath, ['scripts/admin.mjs'], {
-  cwd: ROOT, env: { ...process.env, PORT: '0', CONTENT_DIR: contentDir, OUT_FILE: outFile }, stdio: ['ignore', 'pipe', 'inherit'],
-});
-const BASE = await new Promise((resolve, reject) => {
-  let buf = '';
-  server.stdout.on('data', d => { buf += d; const m = /admin: (http:\/\/127\.0\.0\.1:\d+)\/admin/.exec(buf); if (m) resolve(`${m[1]}/`); });
-  server.on('exit', code => reject(new Error(`admin server exited ${code}`)));
-  setTimeout(() => reject(new Error('admin server did not start')), 60000);
-});
+const { server, base: BASE } = await startAdmin({ contentDir, outFile });
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage();

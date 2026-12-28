@@ -1,0 +1,26 @@
+Galvantula @ Focus Sash
+Ability: Compound Eyes
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Thunder
+- Bug Buzz
+- Sticky Web
+- Volt Switch
+
+Araquanid @ Leftovers
+Ability: Water Bubble
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Liquidation
+- Leech Life
+- Sticky Web
+- Mirror Coat
+
+Scizor @ Choice Band
+Ability: Technician
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Bullet Punch
+- U-turn
+- Knock Off
+- Superpower

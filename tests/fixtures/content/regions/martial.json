@@ -1,0 +1,54 @@
+{
+  "id": "martial",
+  "name": "Martial Arts Island Circuit",
+  "inspiredBy": "Dragon Ball",
+  "color": "#f2c12e",
+  "backdrop": "bg-mountain.png",
+  "requires": {
+    "badges": 0
+  },
+  "blurb": "A tournament island of fighters who train past every limit.",
+  "gyms": [
+    {
+      "id": "monk",
+      "leader": "Kenji",
+      "title": "The Temple Monk",
+      "badge": "Disc Badge",
+      "level": 40,
+      "intro": "I'm not the strongest, but I never back down!",
+      "win": "Gah! Good fight, friend.",
+      "lose": "Training with the masters paid off!",
+      "requires": [],
+      "team": "teams/martial/monk.txt"
+    },
+    {
+      "id": "prince",
+      "leader": "Vale",
+      "title": "The Proud Warrior Prince",
+      "badge": "Pride Badge",
+      "level": 45,
+      "requires": [
+        "monk"
+      ],
+      "intro": "You dare challenge royalty? I will show you true power!",
+      "win": "Impossible! ...This is not over.",
+      "lose": "Bow before the prince!",
+      "team": "teams/martial/prince.txt"
+    },
+    {
+      "id": "goldenhero",
+      "leader": "Kaiden",
+      "title": "The Golden-Haired Hero",
+      "badge": "Super Badge",
+      "level": 50,
+      "requires": [
+        "prince"
+      ],
+      "boss": true,
+      "intro": "Hey, you look strong! Let's give it everything we've got!",
+      "win": "Wow, that was amazing! Let's fight again sometime!",
+      "lose": "Good match! Train hard and come back!",
+      "team": "teams/martial/goldenhero.txt"
+    }
+  ]
+}

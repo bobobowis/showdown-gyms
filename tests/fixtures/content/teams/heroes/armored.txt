@@ -1,0 +1,35 @@
+Magnezone @ Choice Specs
+Ability: Magnet Pull
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+- Thunderbolt
+- Flash Cannon
+- Volt Switch
+- Body Press
+
+Metagross @ Life Orb
+Ability: Clear Body
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Meteor Mash
+- Zen Headbutt
+- Bullet Punch
+- Earthquake
+
+Heatran @ Leftovers
+Ability: Flash Fire
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+- Magma Storm
+- Flash Cannon
+- Earth Power
+- Stealth Rock
+
+Genesect @ Choice Scarf
+Ability: Download
+EVs: 252 Atk / 4 SpA / 252 Spe
+Hasty Nature
+- U-turn
+- Iron Head
+- Flamethrower
+- Thunderbolt
