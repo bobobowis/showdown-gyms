@@ -53,10 +53,38 @@ Timid Nature
 - Roost`;
 const TEAM_MOVES = { Kyogre: ['Origin Pulse', 'Thunder', 'Ice Beam', 'Water Spout'] };
 
-// protocolTimeout: a CDP call in flight when the Mac sleeps would otherwise time out on wake (default 3 min, counted
-// while asleep); a hung page still fails, after 30 min.
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 30 * 60_000, args: ['--autoplay-policy=no-user-gesture-required'] });
+// No per-call CDP timeout (protocolTimeout 0): puppeteer counts it on a clock that keeps running while the Mac sleeps, so
+// a call in flight at sleep time failed on wake. A hung page is caught by the watchdog below instead, which counts only
+// time awake: a 5 s tick that took over 30 s is time asleep.
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 0, args: ['--autoplay-policy=no-user-gesture-required'] });
+const AWAKE_LIMIT_MS = 25 * 60_000;
+let awake = 0, lastBeat = Date.now();
+setInterval(() => {
+  const now = Date.now(), beat = now - lastBeat;
+  lastBeat = now;
+  if (beat <= 30_000) awake += beat;
+  if (awake < AWAKE_LIMIT_MS) return;
+  console.error(`e2e failed: still running after ${AWAKE_LIMIT_MS / 60_000} min awake (hung page or CDP call)`);
+  started?.server.kill();
+  if (fx) fs.rmSync(fx.tmp, { recursive: true, force: true });
+  process.exit(1);
+}, 5000).unref();
 const page = await browser.newPage();
+// Same for puppeteer's waits (page and iframes go through the frame's methods): a wait whose timeout went off far later
+// than its timeout slept through it, so it runs again; a real timeout throws as usual.
+const frameProto = Object.getPrototypeOf(page.mainFrame());
+for (const name of ['waitForSelector', 'waitForFunction']) {
+  const wait = frameProto[name];
+  frameProto[name] = async function (...args) {
+    const timeout = args.find((a, i) => i > 0 && a && typeof a === 'object' && 'timeout' in a)?.timeout ?? 30_000;
+    for (;;) {
+      const t0 = Date.now();
+      try { return await wait.apply(this, args); } catch (e) {
+        if (e.name !== 'TimeoutError' || Date.now() - t0 < timeout + 30_000) throw e;
+      }
+    }
+  };
+}
 await page.setViewport({ width: 1100, height: 900 });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
