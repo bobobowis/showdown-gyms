@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { fixtureCopy, startAdmin } from './fixtures.mjs';
+import { awakeNow, mark, slept, sleepProofWaits, watchdog, withinAwake } from './awake.mjs';
 
 const puppeteer = createRequire(import.meta.url)('puppeteer-core');
 // Serves the built game (public/) with the fixture content; URL overrides with an already running server.
@@ -53,8 +54,23 @@ Timid Nature
 - Roost`;
 const TEAM_MOVES = { Kyogre: ['Origin Pulse', 'Thunder', 'Ice Beam', 'Water Spout'] };
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
+// No per-call CDP timeout (protocolTimeout 0): puppeteer counts it on a clock that keeps running while the Mac sleeps,
+// so a call in flight at sleep time failed on wake. Hangs are bounded on time awake instead (tests/awake.mjs): the battle
+// samples, the failure dump and the whole run (watchdog).
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 0, args: ['--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage();
+sleepProofWaits(page);
+let lastSample = null;
+const AWAKE_LIMIT_MS = 25 * 60_000;
+watchdog(AWAKE_LIMIT_MS, async () => {
+  console.error(`e2e failed: still running after ${AWAKE_LIMIT_MS / 60_000} min awake (hung page or CDP call)`,
+    `\nlast battle sample: ${JSON.stringify(lastSample)}`, errors.length ? `\npage errors: ${errors.join('\n')}` : '');
+  const renderer = await withinAwake(rendererState(), 5000, 'renderer dump').catch(() => null);
+  if (renderer) console.error(`renderer: ${JSON.stringify(renderer)}`);
+  started?.server.kill();
+  if (fx) fs.rmSync(fx.tmp, { recursive: true, force: true });
+  process.exit(1);
+});
 await page.setViewport({ width: 1100, height: 900 });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
@@ -63,6 +79,19 @@ page.on('request', r => { const host = new URL(r.url()).hostname; if (!['127.0.0
 page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
 const shot = name => page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
 const step = msg => console.log(`· ${msg}`);
+// Renderer state, for a battle that stopped mid-log: where its step queue stands and what it waits on.
+const rendererState = () => page.evaluate(() => {
+  const b = window.__battle;
+  if (!b?.scene) return null;
+  const s = b.scene;
+  return {
+    turn: b.turn, atQueueEnd: b.atQueueEnd, paused: b.paused, ended: b.ended, seeking: b.seeking,
+    currentStep: b.currentStep, queueLength: b.stepQueue.length, prev: b.stepQueue.slice(Math.max(0, b.currentStep - 3), b.currentStep),
+    next: b.stepQueue.slice(b.currentStep, b.currentStep + 3), interruptionCount: s.interruptionCount, animating: s.animating,
+    waitingOn: s.activeAnimations.toArray().map(el => `${el.tagName}.${el.className} queue=${$(el).queue().length} inDocument=${document.contains(el)}`),
+    controls: document.getElementById('controls')?.innerText.slice(0, 100),
+  };
+});
 
 try {
   await page.goto(`${BASE}?seed=${SEED}`);
@@ -147,54 +176,78 @@ try {
   // Play: pick the strongest move by base power x type effectiveness against the foe the renderer shows.
   const samples = [];
   let checkedDisplay = false, result = null, midShot = false;
-  const deadline = Date.now() + 6 * 60_000;
-  while (!result && Date.now() < deadline) {
-    samples.push(await page.evaluate(() => ({ turn: __battle.turn, log: document.querySelectorAll('.battle-log .battle-history').length })));
-    result = await page.evaluate(() => document.querySelector('[data-testid="result"]')?.dataset.result || null);
-    if (result) break;
-    const ready = await page.$('[data-choice]:not([disabled])');
-    if (!ready) { await new Promise(r => setTimeout(r, 250)); continue; }
-    if (!checkedDisplay && await page.$('.mv')) {
-      const shown = await page.evaluate(() => ({
-        statbars: [...document.querySelectorAll('.battle .statbar strong')].map(e => e.textContent.trim()),
-        moves: [...document.querySelectorAll('.mv')].map(b => b.dataset.move),
-        foe: __battle.farSide.active[0]?.speciesForme,
-      }));
-      assert.ok(shown.statbars.some(s => s.startsWith('Kyogre')), `renderer shows Kyogre: ${shown.statbars}`);
-      assert.ok(shown.statbars.some(s => s.startsWith(shown.foe)), `renderer shows the foe ${shown.foe}`);
-      assert.deepEqual(shown.moves, TEAM_MOVES.Kyogre);
-      assert.equal(await page.$$eval('.mv .energy', els => els.length), 4, 'every move shows its type energy orb');
-      // Upstream move tooltip on our buttons, as in Showdown: hover Thunder.
-      await page.hover('.mv[data-move="Thunder"]');
-      await page.waitForFunction(() => /Thunder[\s\S]*Base power[\s\S]*Accuracy/i.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
-      await shot('06b-move-tooltip');
-      await page.mouse.move(0, 0);
-      // Switch tooltip: parsed like upstream (species, level, HP), never "undefined"/"NaN".
-      await page.hover('.sw[data-tooltip^="switchpokemon"]');
-      await page.waitForFunction(() => /HP:/.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
-      const swTip = await page.$eval('#tooltipwrapper', el => el.textContent);
-      assert.doesNotMatch(swTip, /undefined|NaN/, `switch tooltip is filled in: ${swTip}`);
-      assert.match(swTip, /Mewtwo[\s\S]*Level 40[\s\S]*Tera Psychic[\s\S]*HP: 100(\.0)?% \(\d+\/\d+\)/, `switch tooltip shows species, level and HP: ${swTip}`);
-      await page.mouse.move(0, 0);
-      const fits = await page.$$eval('.mv', bs => bs.every(b => b.scrollWidth <= b.clientWidth + 1));
-      assert.ok(fits, 'move button contents fit (no clipped base power)');
-      checkedDisplay = true;
-      step(`renderer shows ${shown.statbars.join(' vs ')}; moves ${shown.moves.join(', ')}`);
-    }
-    if (!midShot && samples.at(-1).turn >= 2) { await shot('06-battle'); midShot = true; }
-    await page.evaluate(() => {
-      const foe = __battle.farSide.active[0];
-      const defTypes = foe ? Dex.species.get(foe.speciesForme).types : [];
-      const eff = type => defTypes.reduce((m, d) => m * [1, 2, 0.5, 0][BattleTypeChart[toID(d)]?.damageTaken?.[type] ?? 0], 1);
-      const btns = [...document.querySelectorAll('[data-choice]:not([disabled])')];
-      const moves = btns.filter(b => b.dataset.move).map(b => ({ b, score: +b.dataset.bp * eff(b.dataset.type) }));
-      const best = moves.sort((a, b) => b.score - a.score)[0];
-      (best && best.score > 0 ? best.b : btns[0]).click();
+  // Fail on a battle that stops progressing (90 s without a new step, turn or log line, or a renderer that does not
+  // answer) or never ends (15 min in all), both in time awake, so a battle the Mac slept through goes on after waking.
+  const STALL_MS = 90_000, BATTLE_MS = 15 * 60_000;
+  const battleMark = await mark();
+  let lastProgress = battleMark.awake, lastKey = '', stopped = null;
+  while (!result) {
+    // One iteration: sample, check progress, pick a move. Bounded as a whole, so a renderer that stops answering any
+    // call fails as a stall instead of hanging.
+    const tick = async () => {
+      const sample = await page.evaluate(() => ({ turn: __battle.turn, log: document.querySelectorAll('.battle-log .battle-history').length, step: __battle.currentStep }));
+      samples.push(lastSample = sample);
+      if (samples.length === 1) assert.equal(typeof sample.step, 'number', 'renderer exposes battle.currentStep');
+      const now = await awakeNow(), key = `${sample.step}/${sample.turn}/${sample.log}`;
+      if (key !== lastKey) { lastKey = key; lastProgress = now; }
+      if (now - lastProgress >= STALL_MS) { stopped = `no progress for ${STALL_MS / 1000}s awake at step ${sample.step}`; return 'stop'; }
+      if (now - battleMark.awake >= BATTLE_MS) { stopped = `battle still running after ${BATTLE_MS / 60_000} min awake`; return 'stop'; }
+      result = await page.evaluate(() => document.querySelector('[data-testid="result"]')?.dataset.result || null);
+      if (result) return 'stop';
+      const ready = await page.$('[data-choice]:not([disabled])');
+      if (!ready) { await new Promise(r => setTimeout(r, 250)); return; }
+      if (!checkedDisplay && await page.$('.mv')) {
+        const shown = await page.evaluate(() => ({
+          statbars: [...document.querySelectorAll('.battle .statbar strong')].map(e => e.textContent.trim()),
+          moves: [...document.querySelectorAll('.mv')].map(b => b.dataset.move),
+          foe: __battle.farSide.active[0]?.speciesForme,
+        }));
+        assert.ok(shown.statbars.some(s => s.startsWith('Kyogre')), `renderer shows Kyogre: ${shown.statbars}`);
+        assert.ok(shown.statbars.some(s => s.startsWith(shown.foe)), `renderer shows the foe ${shown.foe}`);
+        assert.deepEqual(shown.moves, TEAM_MOVES.Kyogre);
+        assert.equal(await page.$$eval('.mv .energy', els => els.length), 4, 'every move shows its type energy orb');
+        // Upstream move tooltip on our buttons, as in Showdown: hover Thunder.
+        await page.hover('.mv[data-move="Thunder"]');
+        await page.waitForFunction(() => /Thunder[\s\S]*Base power[\s\S]*Accuracy/i.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
+        await shot('06b-move-tooltip');
+        await page.mouse.move(0, 0);
+        // Switch tooltip: parsed like upstream (species, level, HP), never "undefined"/"NaN".
+        await page.hover('.sw[data-tooltip^="switchpokemon"]');
+        // The tera type icon is missing with provider "none" and is swapped for its alt text when its load fails: wait for that.
+        await page.waitForFunction(() => /HP:/.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 });
+        await page.waitForFunction(() => /Tera Psychic/.test(document.querySelector('#tooltipwrapper')?.textContent || ''), { timeout: 5000 }).catch(() => {});
+        const swTip = await page.$eval('#tooltipwrapper', el => el.textContent);
+        assert.doesNotMatch(swTip, /undefined|NaN/, `switch tooltip is filled in: ${swTip}`);
+        assert.match(swTip, /Mewtwo[\s\S]*Level 40[\s\S]*Tera Psychic[\s\S]*HP: 100(\.0)?% \(\d+\/\d+\)/, `switch tooltip shows species, level and HP: ${swTip}`);
+        await page.mouse.move(0, 0);
+        const fits = await page.$$eval('.mv', bs => bs.every(b => b.scrollWidth <= b.clientWidth + 1));
+        assert.ok(fits, 'move button contents fit (no clipped base power)');
+        checkedDisplay = true;
+        step(`renderer shows ${shown.statbars.join(' vs ')}; moves ${shown.moves.join(', ')}`);
+      }
+      if (!midShot && samples.at(-1).turn >= 2) { await shot('06-battle'); midShot = true; }
+      await page.evaluate(() => {
+        const foe = __battle.farSide.active[0];
+        const defTypes = foe ? Dex.species.get(foe.speciesForme).types : [];
+        const eff = type => defTypes.reduce((m, d) => m * [1, 2, 0.5, 0][BattleTypeChart[toID(d)]?.damageTaken?.[type] ?? 0], 1);
+        const btns = [...document.querySelectorAll('[data-choice]:not([disabled])')];
+        const moves = btns.filter(b => b.dataset.move).map(b => ({ b, score: +b.dataset.bp * eff(b.dataset.type) }));
+        const best = moves.sort((a, b) => b.score - a.score)[0];
+        (best && best.score > 0 ? best.b : btns[0]).click();
+      });
+      await new Promise(r => setTimeout(r, 250));
+    };
+    const r = await withinAwake(tick(), STALL_MS, 'renderer').catch(e => {
+      if (!/no answer after/.test(e.message)) throw e;
+      stopped = e.message;
+      return 'stop';
     });
-    await new Promise(r => setTimeout(r, 250));
+    if (r === 'stop') break;
   }
-  await shot('07-result');
-  assert.equal(result, 'win', `battle result: ${result}`);
+  if (!stopped) await shot('07-result');
+  assert.equal(result, 'win', `battle result: ${result}${stopped ? ` (${stopped})` : ''}`);
+  const asleep = await slept(battleMark);
+  if (asleep > 1000) step(`battle went on after ${Math.round(asleep / 1000)}s of machine sleep, not counted against its deadlines`);
   assert.match(await page.$eval('[data-testid="result-badge"]', el => el.src), /^data:image\/svg\+xml/, 'won badge shown (generated)');
   assert.ok(checkedDisplay, 'species and moves checked');
 
@@ -262,8 +315,11 @@ try {
   assert.deepEqual(external, [], 'no requests to outside hosts (providers none and local)');
   console.log(`e2e passed; screenshots in ${OUT}/`);
 } catch (e) {
-  await shot('failure').catch(() => {});
+  // Error first: the page may be hung, and the dump below is bounded on time awake, not trusted to answer.
   console.error('e2e failed:', e.message, errors.length ? `\npage errors: ${errors.join('\n')}` : '');
+  const renderer = await withinAwake(rendererState(), 5000, 'renderer dump').catch(() => null);
+  if (renderer) console.error(`renderer: ${JSON.stringify(renderer)}`);
+  await withinAwake(shot('failure'), 10_000, 'failure screenshot').catch(() => {});
   process.exitCode = 1;
 } finally {
   await browser.close();
