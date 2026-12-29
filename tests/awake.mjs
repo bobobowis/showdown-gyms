@@ -6,20 +6,33 @@
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 
-let clock = null;
+let clock = null, failed = null;
 const pending = [];
 if (process.platform === 'darwin') {
   clock = spawn('/usr/bin/python3', ['-u', '-c', 'import sys, time\nfor _ in sys.stdin: print(time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6)'],
     { stdio: ['pipe', 'pipe', 'inherit'] });
-  readline.createInterface({ input: clock.stdout }).on('line', l => pending.shift()?.(Number(l)));
-  clock.on('exit', () => { for (const r of pending.splice(0)) r(performance.now()); clock = null; });
+  // The child does not keep the process alive, except while a read is waiting for its answer.
+  readline.createInterface({ input: clock.stdout }).on('line', l => {
+    pending.shift()?.resolve(Number(l));
+    if (!pending.length) clock?.stdout.unref();
+  });
+  // No fallback to another clock: times already taken would not compare. Every read fails from then on, loudly.
+  const die = why => {
+    failed ??= new Error(`awake clock (python3, CLOCK_UPTIME_RAW) ${why}`);
+    for (const p of pending.splice(0)) p.reject(failed);
+    clock?.stdout.unref();
+  };
+  clock.on('error', e => die(`failed: ${e.message}`));
+  clock.on('exit', (code, signal) => die(`exited (${signal || code})`));
+  clock.stdin.on('error', e => die(`failed: ${e.message}`));
   clock.unref(); clock.stdin.unref?.(); clock.stdout.unref?.();
 }
 
 /** Milliseconds on a clock that stops while the machine sleeps. */
 export function awakeNow() {
+  if (failed) return Promise.reject(failed);
   if (!clock) return Promise.resolve(performance.now());
-  return new Promise(resolve => { pending.push(resolve); clock.stdin.write('\n'); });
+  return new Promise((resolve, reject) => { pending.push({ resolve, reject }); clock.stdout.ref(); clock.stdin.write('\n'); });
 }
 
 /** A mark to measure from: `await slept(mark)` is how long the machine slept since. */
